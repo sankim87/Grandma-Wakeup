@@ -22,22 +22,22 @@ export const THEMES = {
     },
   },
   dancheong: {
-    name: '단청 먹빛', desc: '먹색 판에 단청 주홍·옥색·금색',
-    chips: ['#1f2a44', '#d9432f', '#2a9d8f', '#e9b949', '#f4ecd8', '#7fb3d5'],
+    name: '단청 군청', desc: '맑은 군청 판에 단청 주홍·옥색·금색',
+    chips: ['#1c3584', '#f0532f', '#1fb39f', '#f5c242', '#fff8e8', '#7fb3d5'],
     ui: {
-      btn: '#2c3a5a', 'btn-ink': '#f4ecd8', 'btn-line': '#4a5a80', 'card-ink': '#1f2a44',
-      page: '#1f2a44', panel: 'rgba(28,38,62,.92)', 'panel-line': '#3c4a6b', 'panel-shadow': 'rgba(0,0,0,.35)',
-      ink: '#f4ecd8', muted: '#b9b29f', title: '#e9b949', soft: '#2c3a5a',
-      accent: '#d9432f', 'accent-d': '#8e2416', 'accent-ink': '#fff4e6', go: '#2a9d8f', 'go-d': '#176b61',
-      'tray-a': '#2a3554', 'tray-b': '#1c243c', 'tray-d': '#0f1526', 'tray-ink': '#d7cfb8',
-      card: '#f4ecd8', 'card-line': '#e9b949', gold: '#e9b949',
-      'screen-a': 'rgba(31,42,68,.88)', 'screen-b': 'rgba(18,25,42,.96)',
-      bubble: '#f4ecd8', 'bubble-ink': '#1f2a44', 'bubble-line': '#1f2a44', angry: '#d9432f', 'angry-ink': '#fff4e6',
+      btn: '#24409a', 'btn-ink': '#fff8e8', 'btn-line': '#4e74d6', 'card-ink': '#1c3584',
+      page: '#16296a', panel: 'rgba(28,53,132,.93)', 'panel-line': '#4e74d6', 'panel-shadow': 'rgba(6,14,48,.45)',
+      ink: '#fff8e8', muted: '#c9d4f2', title: '#f7c948', soft: '#2a4aa8',
+      accent: '#f0532f', 'accent-d': '#a8301a', 'accent-ink': '#fff8e8', go: '#1fb39f', 'go-d': '#0f7d6e',
+      'tray-a': '#2446a6', 'tray-b': '#1c3584', 'tray-d': '#0d1c52', 'tray-ink': '#e6ecff',
+      card: '#fff8e8', 'card-line': '#f5c242', gold: '#f5c242',
+      'screen-a': 'rgba(36,70,166,.9)', 'screen-b': 'rgba(18,36,96,.97)',
+      bubble: '#fff8e8', 'bubble-ink': '#1c3584', 'bubble-line': '#1c3584', angry: '#f0532f', 'angry-ink': '#fff8e8',
     },
     scene: {
-      sky: ['#6f9fc8', '#c3d6df', '#efe6cf'], fog: '#d8dcd2', exposure: 1.0,
-      hemi: ['#f3ead8', '#6b6a5a', .7], sun: ['#fff0d2', 2.7], fill: '#9fb6e0',
-      grass: '#b9cfa6', dirt: '#f2e6d0', hills: ['#5f8a6a', '#7f97a6'], leaves: ['#3f6e4a', '#4f7f52', '#2f5c3e'],
+      sky: ['#5f9fe0', '#bcd8ec', '#f4ead2'], fog: '#dbe3dc', exposure: 1.06,
+      hemi: ['#f6efe0', '#6b6a5a', .74], sun: ['#fff0d2', 2.75], fill: '#9fb6f0',
+      grass: '#c4dcae', dirt: '#f7ecd6', hills: ['#5f9a6a', '#7f9bc0'], leaves: ['#3f7a4a', '#4f8c52', '#2f6a3e'],
     },
   },
   pastel: {
@@ -98,5 +98,5 @@ export const THEMES = {
     },
   },
 };
-export const THEME_ORDER = ['summer', 'dancheong', 'pastel', 'retro', 'forest'];
-export const DEFAULT_THEME = 'summer';
+export const THEME_ORDER = ['dancheong', 'summer', 'pastel', 'retro', 'forest'];
+export const DEFAULT_THEME = 'dancheong'; // 2026-12-02 San이 고른 기본 테마

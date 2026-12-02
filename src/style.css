@@ -1,13 +1,6 @@
-/* 색은 모두 테마 변수(src/themes.js)에서 와요. 아래 값은 기본 테마 "여름 마당"이에요. */
+/* 색은 모두 테마 변수(src/themes.js)에서 와요. 아래 값은 기본 테마 "단청 군청"이에요. */
 :root{
-  --page:#cfe3df;--panel:rgba(255,250,238,.94);--panel-line:#e0cfa9;--panel-shadow:rgba(120,90,40,.18);
-  --ink:#2d2a22;--muted:#6b6352;--title:#a83a15;--soft:#f1e5c6;
-  --accent:#e2572b;--accent-d:#a83a15;--accent-ink:#fff7ed;--go:#2f8a5b;--go-d:#1c5c3b;
-  --tray-a:#a8743f;--tray-b:#8a5a2b;--tray-d:#5e3b18;--tray-ink:#fbe9c6;
-  --card:#fffaf0;--card-line:#e8d3a8;--card-ink:#2d2a22;--gold:#f2b705;
-  --btn:#fffaf0;--btn-ink:#2d2a22;--btn-line:#e0cfa9;
-  --screen-a:rgba(255,250,235,.9);--screen-b:rgba(246,232,200,.96);
-  --bubble:#fff;--bubble-ink:#2d2a22;--bubble-line:#2d2a22;--angry:#ffe14d;--angry-ink:#8a1c0c;
+  --btn:#24409a;--btn-ink:#fff8e8;--btn-line:#4e74d6;--card-ink:#1c3584;--page:#16296a;--panel:rgba(28,53,132,.93);--panel-line:#4e74d6;--panel-shadow:rgba(6,14,48,.45);--ink:#fff8e8;--muted:#c9d4f2;--title:#f7c948;--soft:#2a4aa8;--accent:#f0532f;--accent-d:#a8301a;--accent-ink:#fff8e8;--go:#1fb39f;--go-d:#0f7d6e;--tray-a:#2446a6;--tray-b:#1c3584;--tray-d:#0d1c52;--tray-ink:#e6ecff;--card:#fff8e8;--card-line:#f5c242;--gold:#f5c242;--screen-a:rgba(36,70,166,.9);--screen-b:rgba(18,36,96,.97);--bubble:#fff8e8;--bubble-ink:#1c3584;--bubble-line:#1c3584;--angry:#f0532f;--angry-ink:#fff8e8;
   --g0:#5fbf8a;--g1:#e7c548;--g2:#ee8a3a;--g3:#d6342c;
   --ui:"Gowun Dodum","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;
   --display:"Jua","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
