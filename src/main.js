@@ -47,6 +47,7 @@ const SKY = {
 scene.background = SKY.day.tex;
 scene.fog = new THREE.Fog(SKY.day.fog, 34, 62);
 const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, .1, 120);
+camera.layers.enable(1); // 글씨 표지(레이어 1)는 큰 화면에서만 보여요
 const CAM_TARGET = new THREE.Vector3(0, .4, .55);
 
 const hemi = new THREE.HemisphereLight(0xfff4e0, 0x9c8a62, .75);
@@ -127,10 +128,104 @@ function focusHalmae(zoom = 1.7) {
   nudgeView({ panX: view.panX + (cineV.x - cx), panY: view.panY + (cineV.y - cy), zoom: Math.max(view.zoom, zoom) });
 }
 function endCine() { if (viewBeforeCine) { Object.assign(viewGoal, viewBeforeCine); viewBeforeCine = null; } }
+// 할매 얼굴 캠: 할매 얼굴만 따로 비추는 원근 카메라예요. 컷씬 클로즈업과 재생 중 오른쪽 아래 작은 화면에 써요.
+const faceCam = new THREE.PerspectiveCamera(30, 4 / 3, .05, 60);
+const fcHead = new THREE.Vector3(), fcFw = new THREE.Vector3(), fcUp = new THREE.Vector3(), fcLook = new THREE.Vector3();
+function aimFaceCam(dist = 1, aspect = 4 / 3, t = 0, lift = .2) {
+  if (!halmae) return;
+  const hb = halmae.bones.head; hb.updateMatrixWorld(true);
+  hb.getWorldPosition(fcHead);
+  fcFw.set(0, 0, 1).transformDirection(hb.matrixWorld);
+  fcUp.set(0, 1, 0).transformDirection(hb.matrixWorld);
+  fcLook.copy(fcHead).addScaledVector(fcUp, lift).addScaledVector(fcFw, .08);
+  // 얼굴 앞에서 살짝 위쪽(하늘 쪽)으로 비켜서 비춰요. 숨 쉬듯 아주 조금 흔들려요.
+  faceCam.position.copy(fcLook).addScaledVector(fcFw, dist).addScaledVector(fcUp, .05 + Math.sin(t * 1.3) * .015);
+  faceCam.position.y += dist * .35;
+  faceCam.up.copy(fcUp).multiplyScalar(.75).add(tmpV.set(0, .25, 0)).normalize(); // 얼굴이 거의 바로 서 보이게
+  faceCam.lookAt(fcLook);
+  faceCam.aspect = aspect; faceCam.updateProjectionMatrix();
+}
+// 재생 중 오른쪽 아래 작은 얼굴 캠: 화면을 다 그린 뒤 같은 캔버스의 작은 칸에 한 번 더 그려요.
+const pip = { el: null, on: false, mood: '' };
+function placeFaceCam() {
+  const el = pip.el ??= $('facecam');
+  const ctr = document.querySelector('#hud .controls').getBoundingClientRect();
+  const cam = document.querySelector('#hud .cam').getBoundingClientRect();
+  const low = innerHeight < 520;
+  const w = low ? 150 : 240, h = low ? 112 : 180, gap = low ? 8 : 14;
+  let bottom = innerHeight - ctr.top + gap, right = innerWidth - ctr.right;
+  if (cam.width && innerHeight - bottom - h < cam.bottom && innerWidth - right - w < cam.right) right = innerWidth - cam.left + gap; // 시점 단추와 겹치면 왼쪽으로 비켜요
+  el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.right = right + 'px'; el.style.bottom = bottom + 'px';
+}
+const PIP_MOODS = [[99.95, '깼다!', 'wake'], [90, '부글부글', 'hot'], [60, '움찔!', 'warn'], [30, '뒤척뒤척', 'stir'], [0, '쿨쿨', 'calm']];
+function setPip(on) {
+  pip.on = on; const el = pip.el ??= $('facecam');
+  el.classList.toggle('on', on);
+  if (on) { placeFaceCam(); audio.sfx('rec'); }
+}
+function updatePip(g) {
+  if (!pip.on) return;
+  const [, txt, cls] = PIP_MOODS.find(([v]) => g >= v);
+  if (pip.mood !== cls) { pip.mood = cls; pip.el.dataset.mood = cls; $('fc-mood').textContent = txt; }
+}
+function renderPip(t) {
+  const r = pip.el.getBoundingClientRect(), b = 4;
+  const x = r.left + b, y = innerHeight - r.bottom + b, w = r.width - b * 2, h = r.height - b * 2;
+  if (w < 20) return;
+  aimFaceCam(1.3, w / h, t, .17);
+  renderer.setScissorTest(true); renderer.setScissor(x, y, w, h); renderer.setViewport(x, y, w, h);
+  renderer.render(scene, faceCam);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
+}
+
+// ── 판 시작 컷씬: 검은 띠 → 할매 얼굴 클로즈업과 대사 → 마당으로 빠짐 → 판 이름 배너 → 조작 시작 ──
+// 대사와 배너는 같은 시간에 뜨지 않아요. 화면을 누르거나 아무 키나 누르면 바로 끝나요.
+const cut = { on: false, token: 0, shot: 'yard', faceT0: 0, faceFrom: 1.6, faceTo: 1.05, skipped: false, wakers: [], seen: new Set() };
+function cutWait(ms) { return cut.skipped ? Promise.resolve() : new Promise(r => { const id = setTimeout(r, ms * (window.__cutScale || 1)); cut.wakers.push(() => { clearTimeout(id); r(); }); }); }
+function skipCut() { if (!cut.on || cut.skipped) return; cut.skipped = true; cut.wakers.splice(0).forEach(f => f()); }
+function cutBars(on, line = '', angry = false) {
+  const el = $('cut');
+  el.classList.toggle('on', on); el.classList.toggle('angry', angry);
+  $('cut-line').innerHTML = line ? `<b>할매</b>${line.replace(/\n/g, ' ')}` : '';
+  el.classList.toggle('talk', !!line);
+}
+function faceShot(from, to) { cut.shot = 'face'; cut.faceT0 = performance.now(); cut.faceFrom = from; cut.faceTo = to; const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+async function playStageIntro() {
+  if (cut.on) { cut.on = false; cut.shot = 'yard'; cutBars(false); document.body.classList.remove('cutting'); }
+  const tk = ++cut.token, short = cut.seen.has(stage.id);
+  cut.seen.add(stage.id);
+  const alive = () => tk === cut.token && mode === 'edit';
+  if (short) { showBanner(); audio.sfx('ding'); return; }
+  cut.on = true; cut.skipped = false; cut.wakers = [];
+  document.body.classList.add('cutting'); $('cut').classList.remove('hidden');
+  cutBars(true); audio.sfx('cutin'); focusHalmae(2.2);
+  await cutWait(900); if (!alive()) return finishCut(tk);
+  faceShot(1.7, 1.05); halmae.expr('stir', .25); audio.sfx('stir');
+  await cutWait(350); if (!alive()) return finishCut(tk);
+  const line = stage.id === 5 ? LINES.stage5Start : (LINES.talk[save.variant] || LINES.talk.both);
+  cutBars(true, line); audio.sfx('mumble');
+  await cutWait(1500); if (!alive()) return finishCut(tk);
+  halmae.expr('sleep', .4); cutBars(true);
+  cut.shot = 'yard'; endCine(); audio.sfx('swoosh');
+  await cutWait(800);
+  finishCut(tk);
+}
+function finishCut(tk) {
+  if (tk !== cut.token) return;
+  const skipped = cut.skipped;
+  cut.on = false; cut.shot = 'yard'; cut.wakers = [];
+  cutBars(false);
+  document.body.classList.remove('cutting');
+  setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400);
+  if (halmae && mode === 'edit') halmae.expr('sleep', .3);
+  endCine(); if (skipped) { Object.assign(view, viewGoal); updateCamera(); }
+  if (mode === 'edit' && stage) { showBanner(); audio.sfx('ding'); }
+}
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   measureHud();
   updateCamera();
+  if (pip.on) placeFaceCam();
 }
 addEventListener('resize', resize);
 
@@ -168,6 +263,59 @@ function dashedRect(minX, maxX, minZ, maxZ, color, y = .012) {
 }
 world.add(dashedRect(YARD.minX, YARD.maxX, YARD.minZ, YARD.maxZ, 0x7a5b34));
 
+// 평상 위 이부자리와 소품 (요, 메밀 베개, 개킨 이불, 소반과 양은 주전자, 부채, 모기향)
+const stoneMat0 = new THREE.MeshStandardMaterial({ color: '#9d978a', roughness: .95, flatShading: true });
+function floralTex(bg, flower, leaf, seed = 1, n = 26) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = rng(seed);
+  g.fillStyle = bg; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < n; i++) {
+    const x = r() * 256, y = r() * 256, s = 9 + r() * 8;
+    g.fillStyle = leaf; g.beginPath(); g.ellipse(x + s * .9, y + s * .5, s * .55, s * .25, .6, 0, 7); g.fill();
+    g.fillStyle = flower; for (let k = 0; k < 5; k++) { const a = k * 1.2566 + r() * .2; g.beginPath(); g.arc(x + Math.cos(a) * s * .5, y + Math.sin(a) * s * .5, s * .42, 0, 7); g.fill(); }
+    g.fillStyle = '#ffd84d'; g.beginPath(); g.arc(x, y, s * .26, 0, 7); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function buildBedding(bench) {
+  const top = PYEONGSANG.h, hx = PYEONGSANG.x;
+  const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; bench.add(m); return m; };
+  const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, ...o });
+  // 요: 흰 홑청 위에 분홍 꽃무늬 요. 머리(−x)부터 발끝 조금 너머까지 깔아요.
+  const yoTex = floralTex('#f26d8b', '#fff4f0', '#3f9b6e', 7); yoTex.repeat.set(2.2, 1.6);
+  const yoL = 1.3, yoW = .9, yoX = HALMAE_HEAD.x - hx - .28 + yoL / 2, yoZ = -.06;
+  add(new THREE.BoxGeometry(yoL + .04, .035, yoW + .04), std('#fbf6ea'), yoX, top + .018, yoZ);
+  const yo = add(new THREE.BoxGeometry(yoL, .05, yoW, 6, 1, 4), std('#ffffff', { map: yoTex }), yoX, top + .045, yoZ);
+  { const p = yo.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { const ex = Math.abs(p.getX(i)) / (yoL / 2), ez = Math.abs(p.getZ(i)) / (yoW / 2); p.setY(i, p.getY(i) - Math.max(0, Math.max(ex, ez) - .8) * .08); } yo.geometry.computeVertexNormals(); }
+  const yoTop = top + .07;
+  // 메밀 베개: 원통 + 양 끝 색 띠
+  const px = HALMAE_HEAD.x - hx - .14, pz = 0;
+  const pil = add(new THREE.CylinderGeometry(.075, .075, .36, 16), std('#efe3c2'), px, yoTop + .06, pz); pil.rotation.x = Math.PI / 2; pil.scale.set(1, 1, .78);
+  for (const s of [-1, 1]) { const cap = add(new THREE.CylinderGeometry(.078, .078, .03, 16), std('#d23c3c'), px, yoTop + .06, pz + s * .17); cap.rotation.x = Math.PI / 2; cap.scale.set(1, 1, .78);
+    const dot = add(new THREE.CylinderGeometry(.03, .03, .032, 10), std('#2f62c9'), px, yoTop + .06, pz + s * .171); dot.rotation.x = Math.PI / 2; }
+  // 발치에 개켜 둔 이불 세 겹 (맨 위에 밀짚모자를 올려 둬요)
+  const fold = [['#7fd1b9', 0], ['#f5c94a', .012], [null, -.01]];
+  const qTex = floralTex('#3e6fd1', '#ffe9ef', '#f5c94a', 11, 18); qTex.repeat.set(1, 1);
+  fold.forEach(([c, off], i) => add(new THREE.BoxGeometry(.46 - i * .02, .055, .4 - i * .015), c ? std(c) : std('#ffffff', { map: qTex }), .6 + off, top + .03 + i * .057, -.38 + off * .6, .05 * (i - 1)));
+  // 소반 위 양은 주전자와 사발 두 개
+  const tray = add(new THREE.CylinderGeometry(.19, .17, .03, 20), std('#8a4f24', { roughness: .6 }), .62, top + .015, .34);
+  const gold = std('#e7c15a', { metalness: .65, roughness: .35 });
+  const kx = .58, kz = .3, ky = top + .03;
+  add(new THREE.CylinderGeometry(.055, .07, .11, 16), gold, kx, ky + .055, kz);
+  add(new THREE.CylinderGeometry(.035, .05, .025, 16), gold, kx, ky + .12, kz);
+  add(new THREE.SphereGeometry(.012, 8, 6), gold, kx, ky + .14, kz);
+  const spout = add(new THREE.CylinderGeometry(.008, .014, .09, 8), gold, kx + .08, ky + .08, kz); spout.rotation.z = -.9;
+  const handle = add(new THREE.TorusGeometry(.045, .006, 6, 16, Math.PI), gold, kx - .015, ky + .125, kz); handle.rotation.y = Math.PI / 2;
+  for (const [cx, cz] of [[.72, .4], [.7, .24]]) add(new THREE.CylinderGeometry(.035, .024, .04, 14), std('#f6f2e6'), cx, ky + .02, cz);
+  // 태극 부채 (빨강·파랑 반달)
+  const fan = new THREE.Group(); fan.position.set(.08, yoTop - .015, .5); fan.rotation.y = -.5; bench.add(fan);
+  for (const [c, a] of [['#d23c3c', 0], ['#2f62c9', Math.PI]]) { const h = new THREE.Mesh(new THREE.CircleGeometry(.11, 20, a, Math.PI), std(c, { side: THREE.DoubleSide })); h.rotation.x = -Math.PI / 2; h.position.y = .006; h.castShadow = true; fan.add(h); }
+  const stick = new THREE.Mesh(new THREE.BoxGeometry(.16, .012, .022), std('#c99a5b')); stick.position.set(.17, .006, 0); fan.add(stick);
+  // 모기향 (평상 앞쪽 왼 모서리)
+  const mx = -.86, mz = .52;
+  add(new THREE.CylinderGeometry(.075, .07, .012, 18), std('#9aa0a6', { metalness: .5, roughness: .4 }), mx, top + .006, mz);
+  for (const r of [.018, .034, .05]) { const coil = add(new THREE.TorusGeometry(r, .006, 5, 22), std('#3f6b3a'), mx, top + .02, mz); coil.rotation.x = Math.PI / 2; }
+}
+
 // 평상
 const wood = new THREE.MeshStandardMaterial({ color: '#a8743f', roughness: .75 });
 const woodDark = new THREE.MeshStandardMaterial({ color: '#7a522b', roughness: .8 });
@@ -179,14 +327,17 @@ for (let i = 0; i < 9; i++) {
 }
 const benchFrame = new THREE.Mesh(new THREE.BoxGeometry(PYEONGSANG.hx * 2 + .06, .1, PYEONGSANG.hz * 2 + .06), woodDark);
 benchFrame.position.y = PYEONGSANG.h - .11; benchFrame.castShadow = true; bench.add(benchFrame);
-for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) {
   const leg = new THREE.Mesh(new THREE.BoxGeometry(.1, PYEONGSANG.h - .1, .1), woodDark);
   leg.position.set(sx * (PYEONGSANG.hx - .08), (PYEONGSANG.h - .1) / 2, sz * (PYEONGSANG.hz - .08)); leg.castShadow = true; bench.add(leg);
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(.1, .12, .05, 7), stoneMat0); // 다리 밑 받침돌
+  foot.position.set(leg.position.x, .025, leg.position.z); foot.receiveShadow = true; bench.add(foot);
 }
-const mat = new THREE.Mesh(new THREE.BoxGeometry(1.5, .03, .9), new THREE.MeshStandardMaterial({ color: '#d9b45a', roughness: .9 }));
-mat.position.set(.15, PYEONGSANG.h + .015, 0); mat.receiveShadow = true; bench.add(mat);
-const pillow = new THREE.Mesh(new THREE.CapsuleGeometry(.11, .3, 4, 10), new THREE.MeshStandardMaterial({ color: '#3d7a6b', roughness: .8 }));
-pillow.rotation.x = Math.PI / 2; pillow.position.set(HALMAE_HEAD.x - PYEONGSANG.x - .12, PYEONGSANG.h + .1, 0); bench.add(pillow);
+for (const sz of [-1, 1]) { // 다리 사이 가로대
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(PYEONGSANG.hx * 2 - .1, .05, .05), woodDark);
+  rail.position.set(0, .14, sz * (PYEONGSANG.hz - .08)); bench.add(rail);
+}
+buildBedding(bench);
 world.add(bench);
 
 // 댓돌
@@ -200,6 +351,7 @@ function label(text, color = '#2d2a22') {
   g.lineWidth = 8; g.strokeStyle = 'rgba(255,250,240,.95)'; g.strokeText(text, 128, 40); g.fillStyle = color; g.fillText(text, 128, 40);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(1.25, .39, 1); s.renderOrder = 5;
+  s.layers.set(1); // 얼굴 캠에는 안 보이게
   return s;
 }
 const stoneLabel = label('댓돌'); stoneLabel.position.set(STONE.x, .55, STONE.z + .2); world.add(stoneLabel);
@@ -452,8 +604,15 @@ function layHalmae(h) {
   h.root.rotation.y = ang - Math.PI; // 머리→엉덩이 벡터를 −x 쪽으로
   h.root.updateMatrixWorld(true);
   const head2 = h.bones.head.getWorldPosition(new THREE.Vector3());
-  h.root.position.set(HALMAE_HEAD.x - head2.x + .05, PYEONGSANG.h + .02, HALMAE_HEAD.z - head2.z);
+  h.root.position.set(HALMAE_HEAD.x - head2.x + .05, PYEONGSANG.h + .055, HALMAE_HEAD.z - head2.z); // 요 두께만큼 올려요
   h.nap();
+  // 벗어 둔 밀짚모자는 발치에 개킨 이불 위에 올려 둬요 (깰 때 여기서 머리로 날아가요).
+  const restAt = (obj, x, y, z) => { if (!obj || !obj.userData.rest) return; const w = new THREE.Vector3(x, y, z); obj.position.copy(obj.parent.worldToLocal(w.clone())); obj.userData.rest.w.copy(w); };
+  if (h.parts.hat) { // 머리에 쓸 때와 같은 크기로 맞춰요
+    const hs = h.bones.head.getWorldScale(new THREE.Vector3()).x, ps = h.parts.hat.parent.getWorldScale(new THREE.Vector3()).x;
+    h.parts.hat.scale.setScalar(hs / ps * .75); h.parts.hat.rotation.set(0, .5, 0);
+  }
+  restAt(h.parts.hat, PYEONGSANG.x + .6, PYEONGSANG.h + .2, PYEONGSANG.z - .38);
 }
 
 // ── 소품 배치 ──
@@ -606,9 +765,7 @@ async function loadStage(id) {
   layHalmae(halmae);
   mode = 'edit';
   renderHud();
-  showBanner();
-  setTimeout(() => { if (mode === 'edit') halmae.say(stage.id === 5 ? LINES.stage5Start : (LINES.talk[save.variant] || LINES.talk.both)); }, 600);
-  setTimeout(() => { if (mode === 'edit') halmae.say(''); }, 4200);
+  playStageIntro();
   audio.startBgm(90); audio.setTempo(90); audio.duckBgm(false);
 }
 function saveLayout() {
@@ -950,6 +1107,7 @@ $('cam-in').onclick = () => nudgeView({ zoom: viewGoal.zoom * 1.25 });
 $('cam-out').onclick = () => nudgeView({ zoom: viewGoal.zoom / 1.25 });
 $('cam-home').onclick = () => resetView();
 addEventListener('keydown', e => {
+  if (cut.on) { skipCut(); e.preventDefault(); return; }
   if (e.target.closest?.('input,textarea')) return;
   if (e.code === 'Space' && !$('hud').classList.contains('hidden') && $('result').classList.contains('hidden')) { e.preventDefault(); togglePlay(); }
   if ((e.key === 'r' || e.key === 'R') && selected) rotateSelected(e.shiftKey ? 1 : -1);
@@ -967,7 +1125,7 @@ $('play').onclick = () => togglePlay();
 $('speed').onclick = () => { speed = speed === 1 ? 2 : 1; $('speed').setAttribute('aria-pressed', speed === 2); };
 $('clear').onclick = () => { if (mode !== 'edit') return; for (const it of items.filter(i => !i.fixed)) removeItem(it); selectItem(null); saveLayout(); audio.sfx('remove'); };
 $('mute').onclick = () => { audio.setMuted(!audio.isMuted()); syncMute(); };
-function syncMute() { $('mute').textContent = audio.isMuted() ? '소리 끔' : '소리 켬'; $('mute').setAttribute('aria-pressed', audio.isMuted()); }
+function syncMute() { const m = audio.isMuted(); $('mute').textContent = m ? '소리 끔' : '소리 켬'; $('mute').setAttribute('aria-pressed', m); $('title-mute').textContent = m ? '🔇 소리 끔' : '🔊 소리 켬'; $('title-mute').setAttribute('aria-pressed', m); }
 syncMute();
 $('hint-btn').onclick = () => { const h = $('stage-hint'); h.classList.toggle('hidden'); $('hint-btn').textContent = h.classList.contains('hidden') ? '힌트 보기' : '힌트 숨기기'; };
 $('menu').onclick = () => { stopPlay(true); showSelect(); };
@@ -987,6 +1145,7 @@ function startPlay() {
   slowmo = { until: 0, used: false };
   for (const it of items) { it.overlay.visible = false; it.ring.visible = false; if (it.pin) it.pin.visible = false; }
   halmae.say('');
+  setPip(true); updatePip(0);
   audio.sfx('start'); audio.setTempo(120);
   updatePlayButton();
 }
@@ -1004,7 +1163,7 @@ function stopPlay(silent) {
   }
   for (const fx of effects) fx.dispose(); effects.length = 0;
   rain.visible = false;
-  slowmo = { until: 0, used: false }; setCrisis(false); endCine();
+  slowmo = { until: 0, used: false }; setCrisis(false); endCine(); setPip(false);
   if (halmae && stage) { halmae.stand(); layHalmae(halmae); halmae.say(''); }
   audio.setTempo(90); audio.duckBgm(false); if (!silent) audio.startBgm(90);
   if (stage) { updateMeters(); updatePlayButton(); }
@@ -1134,6 +1293,7 @@ function setGaugeFace(g) {
   if (el.textContent !== f) el.textContent = f;
   document.querySelector('.meters').classList.toggle('shaky', g >= 60 && g < 99.95);
   if (mode === 'play') setCrisis(g >= 90 && g < 99.95);
+  updatePip(g);
 }
 // 위기 연출: 게이지가 처음 90을 넘으면 1.5초 동안 느리게 흐르고 할매 쪽으로 다가가요.
 let slowmo = { until: 0, used: false }, crisis = false;
@@ -1184,9 +1344,15 @@ async function onEnd(e) {
       ? (e.ok ? (stats.chainTypes.length >= 8 ? LINES.stage5Win8 : stats.chain >= 6 ? LINES.stage5Win6 : LINES.stage5Win) : wakeLines[0])
       : pick(wakeLines, (save.wakeCount = (save.wakeCount || 0) + 1));
     lastWakeLine = line;
-    audio.sfx('wake'); setCrisis(false); focusHalmae(1.9);
-    setTimeout(() => audio.sfx('drum'), 1200);
-    await halmae.playGag(line);
+    audio.sfx('wake'); setCrisis(false); updatePip(100);
+    // 과감한 깸 연출: 검은 띠 + 번쩍 + 얼굴 클로즈업(깜짝) → 마당으로 빠져서 벌떡 일어나는 개그
+    const tk = ++cut.token; cut.on = true; cut.skipped = false;
+    document.body.classList.add('cutting'); $('cut').classList.remove('hidden'); cutBars(true, '', true);
+    setPip(false); faceShot(1.05, .8); shakeScreen(.9); audio.sfx('cutin');
+    const gag = halmae.playGag(line);
+    setTimeout(() => { if (tk !== cut.token) return; cut.shot = 'yard'; focusHalmae(1.9); cutBars(true, line, !(stage.goal === 'wake' && e.ok)); audio.sfx('drum'); }, 1100);
+    await gag;
+    if (tk === cut.token) { cut.on = false; cut.shot = 'yard'; cutBars(false); document.body.classList.remove('cutting'); setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400); }
     if (stage.goal === 'wake' && e.ok) { halmae.expr('smug', .3); setTimeout(() => halmae.expr('pleased', .3), 1400); }
     msg = stage.goal === 'wake' ? (e.ok ? '할매가 저녁 드시러 일어나셨어요!' : '할매는 깼지만 뻥튀기가 안 터졌어요.\n뻥튀기를 터뜨려서 깨워야 해요.') : line.replace(/\n/g, ' ');
   } else if (e.ok) {
@@ -1274,24 +1440,55 @@ function showSelect() {
   }
   $('select').classList.remove('hidden');
 }
+// ── 인트로 화면 ──
+// 로고 글자를 하나씩 통통 튀며 들어오게 나눠요.
+{ const el = document.querySelector('.logo-txt'); el.innerHTML = [...el.textContent].map((c, i) => c === ' ' ? '<span class="sp"></span>' : `<span class="ch" style="--i:${i}">${c}</span>`).join(''); }
+let titleOrbit = false, titlePick = 'A';
+function showTitle() {
+  titlePick = save.variant || 'A';
+  document.querySelectorAll('.halmae-card').forEach(b => b.setAttribute('aria-checked', b.dataset.variant === titlePick));
+  $('title').classList.remove('hidden'); titleOrbit = true; syncMute();
+}
+const titleV = new THREE.Vector3();
+function tickTitleView(now) { // 할매 평상이 화면 오른쪽에 오도록 맞추고 천천히 좌우로 돌아요
+  const t = now / 1000;
+  viewGoal.yaw = VIEW0.yaw + Math.sin(t * Math.PI * 2 / 40) * .55;
+  viewGoal.pitch = VIEW0.pitch - .08; viewGoal.zoom = innerHeight < 520 ? 1.3 : 1.45;
+  titleV.set(PYEONGSANG.x - .2, .5, PYEONGSANG.z).applyMatrix4(camera.matrixWorldInverse);
+  const wx = camera.left + (camera.right - camera.left) * .72, wy = camera.bottom + (camera.top - camera.bottom) * .42;
+  viewGoal.panX += (titleV.x - wx) * .2; viewGoal.panY += (titleV.y - wy) * .2;
+  clampView(viewGoal);
+}
+async function previewHalmae(variant) {
+  const h = await getHalmae(variant);
+  if (halmae && halmae !== h) scene.remove(halmae.root);
+  halmae = h; scene.add(h.root); layHalmae(h);
+}
 async function chooseHalmae(variant) {
   save.variant = variant; writeSave();
-  if (halmae) scene.remove(halmae.root);
+  titleOrbit = false; resetView();
   $('title').classList.add('hidden');
-  $('loading').classList.remove('hidden'); $('load-msg').textContent = '할매가 평상에 눕는 중이에요…';
-  halmae = await getHalmae(variant);
-  scene.add(halmae.root); layHalmae(halmae);
+  if (!halmaes[variant]) { $('loading').classList.remove('hidden'); $('load-msg').textContent = '할매가 평상에 눕는 중이에요…'; }
+  await previewHalmae(variant);
   $('loading').classList.add('hidden');
   showSelect();
 }
-document.querySelectorAll('.halmae-card').forEach(b => b.onclick = () => { audio.unlockAudio(); chooseHalmae(b.dataset.variant); });
-$('change-halmae').onclick = () => { $('select').classList.add('hidden'); $('title').classList.remove('hidden'); };
+document.querySelectorAll('.halmae-card').forEach(b => b.onclick = () => {
+  audio.unlockAudio(); audio.sfx('click');
+  titlePick = b.dataset.variant;
+  document.querySelectorAll('.halmae-card').forEach(c => c.setAttribute('aria-checked', c === b));
+  previewHalmae(titlePick);
+});
+$('cut').addEventListener('pointerdown', e => { e.preventDefault(); skipCut(); });
+$('start').onclick = () => { audio.unlockAudio(); audio.sfx('start'); chooseHalmae(titlePick); };
+$('title-mute').onclick = () => { audio.unlockAudio(); audio.setMuted(!audio.isMuted()); syncMute(); };
+$('change-halmae').onclick = () => { $('select').classList.add('hidden'); showTitle(); };
 
 // ── 메인 루프 ──
 const clock = new THREE.Timer(); let snoreT = 0;
 function frame() {
   clock.update(); const dt = Math.min(clock.getDelta(), .1);
-  if (window.__freeze) { tickCamera(dt); placeBubble(); renderer.render(scene, camera); requestAnimationFrame(frame); return; } // 시안 캡처용 정지
+  if (window.__freeze) { tickCamera(dt); placeBubble(); renderer.render(scene, camera); if (pip.on && halmae) renderPip(0); requestAnimationFrame(frame); return; } // 시안 캡처용 정지
   if (mode === 'play' && sim) {
     const slow = performance.now() < slowmo.until;
     $('slowmo').classList.toggle('on', slow);
@@ -1312,6 +1509,7 @@ function frame() {
   if (snoreT > 3.6 && halmae && (mode === 'edit' || mode === 'play') && (!sim || sim.gauge < 30)) { snoreT = 0; audio.sfx('snore'); }
   halmae?.update(dt);
   for (let i = effects.length - 1; i >= 0; i--) if (!effects[i].update(adt)) { effects[i].dispose(); effects.splice(i, 1); }
+  if (titleOrbit) tickTitleView(performance.now());
   tickCamera(dt);
   if (shake > 0) {
     shake = Math.max(0, shake - dt * 1.6);
@@ -1321,7 +1519,14 @@ function frame() {
   }
   placeBubble();
   if (rain.visible) { rain.position.y = -((performance.now() / 1000 * 6) % 2); }
-  renderer.render(scene, camera);
+  const now = performance.now();
+  if (cut.on && cut.shot === 'face' && halmae) { // 컷씬 클로즈업: 얼굴 캠을 화면 전체에 그리며 천천히 다가가요
+    const k = Math.min(1, (now - cut.faceT0) / 1600), e = 1 - Math.pow(1 - k, 3);
+    aimFaceCam(cut.faceFrom + (cut.faceTo - cut.faceFrom) * e, innerWidth / innerHeight, now / 1000);
+    if (shake > 0) { faceCam.position.x += shake * .05 * Math.sin(now * .09); faceCam.position.y += shake * .03 * Math.cos(now * .11); }
+    renderer.render(scene, faceCam);
+  } else renderer.render(scene, camera);
+  if (pip.on && halmae) renderPip(now / 1000);
   requestAnimationFrame(frame);
 }
 const Y_OFFSET = { gomusin: .1, darai: .16, fan: 0, cooker: 0, dosirak: .09, bowl: .1 };
@@ -1380,9 +1585,10 @@ async function boot() {
     await loadStage(st);
     if (params.has('autoplay')) startPlay();
   } else {
+    await previewHalmae(save.variant || 'A'); // 인트로 뒤 마당에도 할매가 누워 있어요
     $('loading').classList.add('hidden');
-    $('title').classList.remove('hidden');
+    showTitle();
   }
-  window.__game = { get sim() { return sim; }, get mode() { return mode; }, items: () => items, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
+  window.__game = { cut, faceCam, aimFaceCam, renderer, get sim() { return sim; }, get mode() { return mode; }, items: () => items, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
 }
 boot();
