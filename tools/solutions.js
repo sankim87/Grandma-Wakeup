@@ -16,12 +16,20 @@ export const SOLUTIONS = {
     { name: '옆바람 → 몸빼가 확성기를 덮음', props: [
       { type: 'mompe', x: .3, z: -1.0, rot: 2 },
       { type: 'fan', x: 1.5, z: -1.0, rot: 6, opt: 'on' }] },
+    { name: '도시락 던지기 → 부딪히면 켜지는 선풍기 → 몸빼가 확성기를 덮음', props: [
+      { type: 'mompe', x: .3, z: -1.0, rot: 2 },
+      { type: 'fan', x: 1.5, z: -1.0, rot: 6, opt: 'bump' },
+      { type: 'dosirak', x: 1.5, z: .3, rot: 4, throwPower: 2, throwAt: 2 }] },
   ],
   4: [
     { name: '밥솥 김 → 몸빼가 돌담을 넘음, 선풍기 → 다라이 → 고무신', props: [
       { type: 'cooker', x: -2.2, z: 1.0, rot: 0 },
       { type: 'fan', x: -2.8, z: 1.9, rot: 3, opt: 'on' },
       { type: 'fan', x: .6, z: 2.3, rot: 4, opt: 'on' }] },
+    { name: '밥솥 김 → 몸빼, 도시락 세게 던지기 → 다라이 → 고무신', props: [
+      { type: 'cooker', x: -2.2, z: 1.0, rot: 0 },
+      { type: 'fan', x: -2.8, z: 1.9, rot: 3, opt: 'on' },
+      { type: 'dosirak', x: .6, z: 1.2, rot: 4, throwPower: 3, throwAt: 0 }] },
   ],
   5: [
     { name: '선풍기 → 다라이 → 고무신 → 발판 (빠른 풀이)', props: [

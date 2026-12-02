@@ -33,14 +33,15 @@
     </div>
     <button id="start" class="start-btn">낮잠 지키러 가기 ▶</button>
   </div>
-  <div class="intro-foot"><button id="title-mute" class="ghost small" aria-pressed="false">🔊 소리 켬</button><span>v0.4</span></div>
+  <div class="intro-foot"><button id="title-mute" class="ghost small" aria-pressed="false">🔊 소리 켬</button><span>v0.5</span></div>
 </div>
 
 <!-- 스테이지 고르기 -->
 <div id="select" class="screen hidden">
   <div class="select-card">
-    <h1>어느 판을 할까요?</h1>
-    <div id="stage-list" class="stage-list"></div>
+    <div class="sel-head"><h1>할매 낮잠 지도</h1><span id="star-total" class="star-total"></span></div>
+    <p class="sel-sub">마당 길을 따라 한 판씩 열려요. 별 3개는 서로 다른 연쇄로 모아요.</p>
+    <div class="trail"><svg class="trail-path" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M20 70 C 120 10, 200 110, 300 60 S 500 10, 600 60 S 800 110, 980 50"/></svg><div id="stage-list" class="stage-list"></div></div>
     <div class="theme-row" id="theme-row" aria-label="색 테마"></div>
     <div class="row"><button id="change-halmae" class="ghost">할매 바꾸기</button></div>
   </div>
@@ -81,11 +82,14 @@
     </div>
   </div>
   <div class="cam" role="group" aria-label="시점">
-    <button id="cam-left" aria-label="시점 왼쪽으로 돌리기" title="시점 돌리기 (Q)">↶</button>
-    <button id="cam-right" aria-label="시점 오른쪽으로 돌리기" title="시점 돌리기 (E)">↷</button>
-    <button id="cam-in" aria-label="확대" title="확대 (+, 휠)">＋</button>
-    <button id="cam-out" aria-label="축소" title="축소 (−, 휠)">－</button>
-    <button id="cam-home" aria-label="처음 시점" title="처음 시점 (Home)">⌂</button>
+    <span class="cam-title" aria-hidden="true">시점</span>
+    <button id="cam-left" aria-label="시점 왼쪽으로 돌리기" data-tip="왼쪽으로 돌기 · Q"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 3.5v5h5"/></svg></button>
+    <button id="cam-right" aria-label="시점 오른쪽으로 돌리기" data-tip="오른쪽으로 돌기 · E"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3.5v5h-5"/></svg></button>
+    <i class="cam-sep"></i>
+    <button id="cam-in" aria-label="확대" data-tip="가까이 · + 또는 휠"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 7.5v6M7.5 10.5h6"/></svg></button>
+    <button id="cam-out" aria-label="축소" data-tip="멀리 · − 또는 휠"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6"/></svg></button>
+    <i class="cam-sep"></i>
+    <button id="cam-home" class="cam-home" aria-label="처음 시점" data-tip="처음 시점 · Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2.6"/></svg></button>
   </div>
   <div id="facecam" class="facecam" aria-label="할매 얼굴 캠"><span class="fc-rec">REC</span><span class="fc-name">할매 얼굴 캠</span><i class="fc-noise"></i><b id="fc-mood">쿨쿨</b></div>
   <div id="bubble" class="bubble" aria-live="polite"><p></p></div>
@@ -97,7 +101,7 @@
 </div>
 
 <!-- 판 시작·깸 컷씬: 위아래 검은 띠와 자막 -->
-<div id="cut" class="cut hidden" aria-live="polite"><i class="cbar top"></i><div class="cbar bot"><p id="cut-line"></p></div><span class="cut-skip">눌러서 건너뛰기 ▸</span></div>
+<div id="cut" class="cut hidden" aria-live="polite"><i class="cbar top"></i><div id="cut-goal" class="cut-goal"></div><div class="cbar bot"><p id="cut-line"></p></div><span class="cut-skip">눌러서 건너뛰기 ▸</span></div>
 <div id="flash" class="flash" aria-hidden="true"></div>
 
 <!-- 결과 -->
