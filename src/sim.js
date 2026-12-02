@@ -1,7 +1,7 @@
 // 게임 규칙과 물리 시뮬레이션이에요. 화면 그리기와 완전히 분리되어 있어서,
 // 같은 배치를 넣으면 언제나 같은 결과가 나와요 (Rapier 결정론 빌드 + 고정 시간 간격 1/60초).
 import RAPIER from '../vendor/rapier/rapier.mjs';
-import { PROPS, DIRS, TUNE } from './defs.js';
+import { PROPS, DIRS, TUNE, MATERIALS, PROP_MATERIAL, BUILDINGS } from './defs.js';
 import { YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE } from './stages.js';
 
 export const DT = 1 / 60;
@@ -51,14 +51,19 @@ export function createSim(stage, placements) {
   const events = [];
   const S = {
     t: 0, gauge: 0, maxGauge: 0, lastNoise: -99, awake: false, broken: false, popped: false,
-    rattles: 0, chain: [], result: null, events, ents, world, stage,
+    rattles: 0, chain: [], result: null, events, ents, world, stage, whistled: false, doused: false, buildings: [],
   };
   const emit = e => events.push({ t: S.t, ...e });
   const EV = RAPIER.ActiveEvents.COLLISION_EVENTS;
 
-  function collider(desc, body, ent) {
+  // 재질을 주면 마찰·반발을 재질 표에서 가져와요. 마찰은 두 면 중 더 미끄러운 쪽을 따라요(Min).
+  const matOf = new Map();
+  function collider(desc, body, ent, mat) {
+    const m = MATERIALS[mat || (ent.type && PROP_MATERIAL[ent.type]) || 'wood'];
+    desc.setFriction(m.friction).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(m.bounce);
     const c = world.createCollider(desc.setActiveEvents(EV), body);
     byCollider.set(c.handle, ent);
+    matOf.set(c.handle, m.sound);
     return c;
   }
   function fixed(ent, x, y, z, rot = 0) {
@@ -74,22 +79,22 @@ export function createSim(stage, placements) {
   // 마당 바닥, 담, 집 벽, 평상, 할매, 댓돌
   const ground = { kind: 'ground' };
   const gb = fixed(ground, 0, 0, 0);
-  collider(RAPIER.ColliderDesc.cuboid(8, .1, 8).setTranslation(0, -.1, 0).setFriction(.8), gb, ground);
+  collider(RAPIER.ColliderDesc.cuboid(8, .1, 8).setTranslation(0, -.1, 0), gb, ground, 'dirt');
   const wall = { kind: 'wall' };
   const wb = fixed(wall, 0, 0, 0);
-  collider(RAPIER.ColliderDesc.cuboid(6, 2, .2).setTranslation(0, 2, EAVE.minZ - .2), wb, wall);
-  collider(RAPIER.ColliderDesc.cuboid(.2, 2, 4).setTranslation(YARD.minX - .5, 2, .8), wb, wall);
-  collider(RAPIER.ColliderDesc.cuboid(.2, 2, 4).setTranslation(YARD.maxX + .5, 2, .8), wb, wall);
-  collider(RAPIER.ColliderDesc.cuboid(6, 2, .2).setTranslation(0, 2, YARD.maxZ + .6), wb, wall);
+  collider(RAPIER.ColliderDesc.cuboid(6, 2, .2).setTranslation(0, 2, EAVE.minZ - .2), wb, wall, 'stone');
+  collider(RAPIER.ColliderDesc.cuboid(.2, 2, 4).setTranslation(YARD.minX - .5, 2, .8), wb, wall, 'stone');
+  collider(RAPIER.ColliderDesc.cuboid(.2, 2, 4).setTranslation(YARD.maxX + .5, 2, .8), wb, wall, 'stone');
+  collider(RAPIER.ColliderDesc.cuboid(6, 2, .2).setTranslation(0, 2, YARD.maxZ + .6), wb, wall, 'stone');
   const bench = { kind: 'bench' };
-  collider(RAPIER.ColliderDesc.cuboid(PYEONGSANG.hx, PYEONGSANG.h / 2, PYEONGSANG.hz).setTranslation(PYEONGSANG.x, PYEONGSANG.h / 2, PYEONGSANG.z).setFriction(.8), fixed(bench, 0, 0, 0), bench);
+  collider(RAPIER.ColliderDesc.cuboid(PYEONGSANG.hx, PYEONGSANG.h / 2, PYEONGSANG.hz).setTranslation(PYEONGSANG.x, PYEONGSANG.h / 2, PYEONGSANG.z), fixed(bench, 0, 0, 0), bench, 'wood');
   const halmae = { kind: 'halmae', type: 'halmae', covered: 0, cooldown: 0 };
-  collider(RAPIER.ColliderDesc.cuboid(.75, .14, .3).setTranslation(HALMAE_HEAD.x + .65, PYEONGSANG.h + .14, HALMAE_HEAD.z), fixed(halmae, 0, 0, 0), halmae);
+  collider(RAPIER.ColliderDesc.cuboid(.75, .14, .3).setTranslation(HALMAE_HEAD.x + .65, PYEONGSANG.h + .14, HALMAE_HEAD.z), fixed(halmae, 0, 0, 0), halmae, 'cloth');
   const stone = { kind: 'stone' };
-  collider(RAPIER.ColliderDesc.cuboid(STONE.hx, STONE.h / 2, STONE.hz).setTranslation(STONE.x, STONE.h / 2, STONE.z).setFriction(.9), fixed(stone, 0, 0, 0), stone);
+  collider(RAPIER.ColliderDesc.cuboid(STONE.hx, STONE.h / 2, STONE.hz).setTranslation(STONE.x, STONE.h / 2, STONE.z), fixed(stone, 0, 0, 0), stone, 'stone');
   if (stage.basket) {
     const basket = { kind: 'basket' };
-    collider(RAPIER.ColliderDesc.cylinder(.03, stage.basket.r).setTranslation(stage.basket.x, .03, stage.basket.z), fixed(basket, 0, 0, 0), basket);
+    collider(RAPIER.ColliderDesc.cylinder(.03, stage.basket.r).setTranslation(stage.basket.x, .03, stage.basket.z), fixed(basket, 0, 0, 0), basket, 'wood');
   }
 
   // 고정 장애물 (감나무, 장작더미, 돌담)
@@ -97,9 +102,27 @@ export function createSim(stage, placements) {
   for (const o of obstacles) {
     const ent = { kind: 'obstacle', type: o.kind };
     const b = fixed(ent, o.x, 0, o.z);
-    if (o.kind === 'tree') collider(RAPIER.ColliderDesc.cylinder(o.h / 2, o.r).setTranslation(0, o.h / 2, 0), b, ent);
-    else collider(RAPIER.ColliderDesc.cuboid(o.hx, o.h / 2, o.hz).setTranslation(0, o.h / 2, 0).setFriction(.7), b, ent);
+    if (o.kind === 'tree') collider(RAPIER.ColliderDesc.cylinder(o.h / 2, o.r).setTranslation(0, o.h / 2, 0), b, ent, 'wood');
+    else collider(RAPIER.ColliderDesc.cuboid(o.hx, o.h / 2, o.hz).setTranslation(0, o.h / 2, 0), b, ent, o.kind === 'wall' ? 'stone' : 'wood');
   }
+  // 고정 건물 장치 (작두펌프). 기준점은 펌프 몸통이에요.
+  for (const [i, bd] of (stage.buildings || []).entries()) {
+    const def = BUILDINGS[bd.kind];
+    const ent = { kind: 'building', type: bd.kind, id: 'b' + i, p: bd, def, cooldown: 0 };
+    const b = fixed(ent, bd.x, 0, bd.z, bd.rot);
+    collider(RAPIER.ColliderDesc.cylinder(.58, .2).setTranslation(0, .58, 0), b, ent, 'metal');
+    if (bd.kind === 'pump') {
+      const [hx, hy, hz] = def.handle;
+      collider(RAPIER.ColliderDesc.cuboid(.16, .09, .2).setTranslation(hx, hy, hz), b, { ...ent, handle: true, parent: ent }, 'metal');
+      const [sx, sz] = toWorld(bd, def.spout[0], def.spout[2]);
+      const [dx, dz] = DIRS[bd.rot];
+      ent.spout = { x: sx, y: def.spout[1], z: sz };
+      ent.water = { x: sx + dx * TUNE.waterReach, z: sz + dz * TUNE.waterReach };
+      const [hwx, hwz] = toWorld(bd, hx, hz); ent.handleAt = { x: hwx, y: hy, z: hwz };
+    }
+    S.buildings.push(ent);
+  }
+
   // xz 선분이 장애물 사각형을 지나는지 (바람·소리 가림)
   function blocked(x1, z1, x2, z2, y, kinds) {
     for (const o of obstacles) {
@@ -119,7 +142,7 @@ export function createSim(stage, placements) {
     switch (p.type) {
       case 'fan': {
         e.body = dynamic(e, p.x, 0, p.z, p.rot, .5);
-        collider(RAPIER.ColliderDesc.cuboid(.24, .5, .24).setTranslation(0, .5, 0).setMass(5).setFriction(.9), e.body, e);
+        collider(RAPIER.ColliderDesc.cuboid(.24, .5, .24).setTranslation(0, .5, 0).setMass(5), e.body, e);
         e.mode = p.opt === 'bump' ? 'bump' : p.opt === 'swing' ? 'swing' : 'on';
         e.dir = DIRS[p.rot]; e.swing = 0;
         break;
@@ -130,7 +153,7 @@ export function createSim(stage, placements) {
         const pants = { id: i, kind: 'pants', type: 'pants', parent: e, pinned: true, exposure: 0, stuck: null };
         pants.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(p.x, .75, p.z).setRotation(q)
           .setLinearDamping(1.1).setAngularDamping(2.5).setCanSleep(false));
-        collider(RAPIER.ColliderDesc.cuboid(.36, .5, .07).setMass(.3).setFriction(.6).setRestitution(0), pants.body, pants);
+        collider(RAPIER.ColliderDesc.cuboid(.36, .5, .07).setMass(.3), pants.body, pants, 'cloth');
         e.pants = pants;
         break;
       }
@@ -143,7 +166,7 @@ export function createSim(stage, placements) {
       }
       case 'gomusin': {
         e.body = dynamic(e, p.x, .1, p.z, p.rot, .1);
-        collider(RAPIER.ColliderDesc.cuboid(.18, .065, .25).setTranslation(0, -.035, 0).setMass(.3).setFriction(.8), e.body, e);
+        collider(RAPIER.ColliderDesc.cuboid(.18, .065, .25).setTranslation(0, -.035, 0).setMass(.3), e.body, e);
         e.hops = 0;
         break;
       }
@@ -156,7 +179,7 @@ export function createSim(stage, placements) {
       }
       case 'darai': {
         e.body = dynamic(e, p.x, .17, p.z, p.rot, .35, FREE.darai);
-        collider(RAPIER.ColliderDesc.cylinder(.15, .4).setTranslation(0, -.01, 0).setMass(1.5).setFriction(.15).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(.2), e.body, e);
+        collider(RAPIER.ColliderDesc.cylinder(.15, .4).setTranslation(0, -.01, 0).setMass(1.5), e.body, e);
         break;
       }
       case 'jangdok': {
@@ -166,17 +189,29 @@ export function createSim(stage, placements) {
       }
       case 'dosirak': {
         e.body = dynamic(e, p.x, .09, p.z, p.rot, .1, FREE.dosirak);
-        collider(RAPIER.ColliderDesc.cuboid(.17, .08, .12).setTranslation(0, -.01, 0).setMass(.5).setFriction(.6).setRestitution(.25), e.body, e);
+        collider(RAPIER.ColliderDesc.cuboid(.17, .08, .12).setTranslation(0, -.01, 0).setMass(.5), e.body, e);
         break;
       }
       case 'bowl': {
         e.body = dynamic(e, p.x, .1, p.z, p.rot, .1, FREE.bowl);
-        collider(RAPIER.ColliderDesc.cuboid(.2, .09, .2).setTranslation(0, -.01, 0).setMass(.6).setFriction(.6), e.body, e);
+        collider(RAPIER.ColliderDesc.cuboid(.2, .09, .2).setTranslation(0, -.01, 0).setMass(.6), e.body, e);
+        break;
+      }
+      case 'hojokban': { // 상판 0.64 m, 높이 0.34 m. 판에 놓으면 움직이지 않아요.
+        const b = fixed(e, p.x, 0, p.z, p.rot);
+        collider(RAPIER.ColliderDesc.cuboid(.31, .025, .31).setTranslation(0, .31, 0), b, e);
+        collider(RAPIER.ColliderDesc.cuboid(.24, .15, .24).setTranslation(0, .15, 0), b, e);
+        break;
+      }
+      case 'stove': {
+        const b = fixed(e, p.x, 0, p.z, p.rot);
+        collider(RAPIER.ColliderDesc.cylinder(.4, .25).setTranslation(0, .4, 0), b, e); // 1.3배 크기
+        collider(RAPIER.ColliderDesc.cuboid(.25, .27, .21).setTranslation(.38, .27, .04), b, e);
         break;
       }
       case 'cooker': {
         e.body = dynamic(e, p.x, 0, p.z, p.rot, .5, FREE.cooker);
-        collider(RAPIER.ColliderDesc.cuboid(.2, .2, .17).setTranslation(0, .2, 0).setMass(3).setFriction(.9), e.body, e);
+        collider(RAPIER.ColliderDesc.cuboid(.2, .2, .17).setTranslation(0, .2, 0).setMass(3), e.body, e);
         break;
       }
     }
@@ -199,12 +234,12 @@ export function createSim(stage, placements) {
     S.chain.push(root.type);
     emit({ kind: 'activate', id: root.id, type: root.type, chain: S.chain.length });
   }
-  function noise(src, amount, x, z) {
+  function noise(src, amount, x, z, flat = false) { // flat = 거리와 돌담에 상관없이 그대로 들려요(주전자처럼 날카로운 소리)
     if (S.result) return;
     let cover = src && src.covered === 2 ? 0 : src && src.covered ? .5 : 1; // 2 = 엎어진 다라이 안
-    if (blocked(x, z, HALMAE_HEAD.x, HALMAE_HEAD.z, null, ['wall'])) cover *= TUNE.wallMuffle; // 돌담 너머 소리는 줄어요
+    if (!flat && blocked(x, z, HALMAE_HEAD.x, HALMAE_HEAD.z, null, ['wall'])) cover *= TUNE.wallMuffle; // 돌담 너머 소리는 줄어요
     const d = len2(x - HALMAE_HEAD.x, z - HALMAE_HEAD.z);
-    const f = d <= TUNE.noiseNear ? 1 : d >= TUNE.noiseFar ? TUNE.noiseFarFactor
+    const f = flat || d <= TUNE.noiseNear ? 1 : d >= TUNE.noiseFar ? TUNE.noiseFarFactor
       : 1 - (1 - TUNE.noiseFarFactor) * (d - TUNE.noiseNear) / (TUNE.noiseFar - TUNE.noiseNear);
     const add = amount * cover * f;
     if (add <= 0) return;
@@ -311,6 +346,31 @@ export function createSim(stage, placements) {
       if (o.type === 'fan' && o.mode === 'bump' && d < TUNE.blastRadius) turnOnFan(o);
     }
   }
+  // 호족반: 부딪힌 물건을 보는 쪽 위로 튕겨 올려요.
+  function kick(table, m) {
+    if (table.cooldown > 0 || !m || !m.body || m.kind !== 'prop') return;
+    table.cooldown = TUNE.kickCooldown;
+    const [dx, dz] = DIRS[table.p.rot];
+    m.body.setLinvel({ x: dx * TUNE.kickForward, y: TUNE.kickUp, z: dz * TUNE.kickForward }, true);
+    if (m.type === 'gomusin') m.airborne = true;
+    activate(table); activate(m);
+    noise(table, table.def.noise, table.p.x, table.p.z);
+    emit({ kind: 'kick', id: table.id, target: m.id });
+  }
+  // 작두펌프: 펌프질 뒤 물줄기가 떨어지는 곳에 화덕이 있으면 불이 꺼져요.
+  function pumpStart(pump, by) {
+    if (pump.pumping != null) return;
+    pump.pumping = S.t; pump.waterOn = S.t + TUNE.pumpStroke; pump.waterOff = pump.waterOn + TUNE.waterTime;
+    S.chain.push('pump');
+    emit({ kind: 'activate', id: pump.id, type: 'pump', chain: S.chain.length });
+    emit({ kind: 'pump', id: pump.id, by: by?.id });
+    noise(pump, 5, pump.p.x, pump.p.z);
+  }
+  function douse(stove) {
+    if (stove.doused) return;
+    stove.doused = true; S.doused = true; activate(stove);
+    emit({ kind: 'douse', id: stove.id, x: stove.p.x, z: stove.p.z });
+  }
   function finish(ok, reason) {
     if (S.result) return;
     S.result = { ok, reason, t: S.t };
@@ -320,6 +380,11 @@ export function createSim(stage, placements) {
   function impact(a, b, speed) {
     for (const [e, o] of [[a, b], [b, a]]) {
       if (!e || e.kind === 'ground' || e.kind === 'wall') continue;
+      if (e.handle && o && o.body && o.kind === 'prop') { // 펌프 손잡이 끝
+        if (o.body.mass() >= TUNE.pumpMass - 1e-6 || speed >= TUNE.pumpHard) pumpStart(e.parent, o);
+        continue;
+      }
+      if (e.type === 'hojokban' && o && o.body && speed >= TUNE.impactMin * .6) { kick(e, o); continue; }
       if (e.type === 'pants') {
         if (o && o.type === 'fan' && o.mode === 'bump') turnOnFan(o); // 몸빼가 스위치를 눌러요
         if (o && (o.kind === 'prop' && o.type !== 'mompe' || o.kind === 'halmae')) stick(e, o);
@@ -353,6 +418,8 @@ export function createSim(stage, placements) {
   }
 
   const prevVel = new Map();
+  const hitCool = new Map();
+  const SOUNDED = new Set(['clang', 'land', 'thud', 'rattle', 'shatter', 'break', 'bump-halmae']);
   function step() {
     if (S.result) return;
     const t = S.t;
@@ -447,6 +514,19 @@ export function createSim(stage, placements) {
       }
     }
 
+    // 펌프 물줄기와 주전자
+    for (const pump of S.buildings) {
+      if (pump.type !== 'pump' || pump.pumping == null || t < pump.waterOn || t > pump.waterOff) continue;
+      if (!pump.flowing) { pump.flowing = true; emit({ kind: 'water', id: pump.id, x: pump.water.x, z: pump.water.z, from: pump.spout }); }
+      for (const e of ents) if (e.type === 'stove' && len2(e.p.x - pump.water.x, e.p.z - pump.water.z) < TUNE.waterRadius + .3) douse(e);
+    }
+    for (const e of ents) {
+      if (e.type !== 'stove' || !stage.boilAt || e.whistled || e.doused || t < stage.boilAt) continue;
+      e.whistled = true; S.whistled = true; activate(e);
+      emit({ kind: 'whistle', id: e.id, covered: e.covered });
+      noise(e, TUNE.whistleNoise, e.p.x, e.p.z, true);
+    }
+
     for (const m of all) prevVel.set(m, m.body.linvel());
     world.step(queue);
     S.t = +(t + DT).toFixed(6);
@@ -456,6 +536,7 @@ export function createSim(stage, placements) {
       const a = byCollider.get(h1), b = byCollider.get(h2);
       const va = a && prevVel.get(a) || { x: 0, y: 0, z: 0 }, vb = b && prevVel.get(b) || { x: 0, y: 0, z: 0 };
       const speed = Math.sqrt((va.x - vb.x) ** 2 + (va.y - vb.y) ** 2 + (va.z - vb.z) ** 2);
+      const n0 = events.length;
       // 고무신이 땅에 내려앉는 소리
       for (const [e, o] of [[a, b], [b, a]]) {
         if (e && e.type === 'gomusin' && e.airborne && o && (o.kind === 'ground' || o.kind === 'stone' || o.kind === 'bench')) {
@@ -464,6 +545,15 @@ export function createSim(stage, placements) {
         }
       }
       impact(a, b, speed);
+      // 충돌 세기 소리: 규칙 소리(깡, 쿵 등)가 이미 났으면 그 이벤트에 세기만 붙이고, 아니면 재질끼리 부딪히는 소리를 따로 내보내요.
+      let ruled = false;
+      for (let k = n0; k < events.length; k++) if (SOUNDED.has(events[k].kind)) { events[k].speed = +speed.toFixed(2); ruled = true; }
+      const mover = a && a.body ? a : b && b.body ? b : null;
+      if (!ruled && speed >= TUNE.hitMin && mover && (hitCool.get(mover) ?? -1) <= S.t) {
+        hitCool.set(mover, S.t + .08);
+        const c = mover.body.translation();
+        emit({ kind: 'hit', id: mover.id, a: matOf.get(h1), b: matOf.get(h2), speed: +speed.toFixed(2), x: c.x, y: c.y, z: c.z });
+      }
     });
 
     // 엎어진 다라이: 뒤집혀 멈추면 아래(반지름 안)에 있는 소품의 소리를 완전히 막아요
@@ -531,6 +621,11 @@ export function createSim(stage, placements) {
         }
         break;
       }
+      case 'defuse': { // 주전자: 불을 끄면 1초 뒤 성공, 덮어서 버티면 다 울린 뒤 성공
+        if (S.doused && !S.whistled) { S.dousedAt ??= t; if (t >= S.dousedAt + 1) finish(true, 'goal'); }
+        else if (S.whistled && t >= stage.boilAt + TUNE.whistleTime) finish(true, 'goal');
+        break;
+      }
     }
     if (!S.result && t >= stage.limit) finish(false, 'timeout');
   }
@@ -542,6 +637,7 @@ export function createSim(stage, placements) {
     chainTypes: [...new Set(S.chain)].sort(),
     chainAll: [...S.chain].sort(),
     order: [...S.chain],
+    whistled: S.whistled,
   });
   S.dispose = () => { queue.free(); world.free(); };
   return S;
@@ -556,6 +652,7 @@ export function starsFor(stage, result, stats, solvedSignatures) {
   const s3 = stage.star3;
   if ((s3.kind === 'maxGauge' && stats.maxGauge < s3.below) ||
       (s3.kind === 'noRattle' && stats.rattles === 0) ||
-      (s3.kind === 'chainTypes' && stats.chainTypes.length >= s3.count)) stars.push(3);
+      (s3.kind === 'chainTypes' && stats.chainTypes.length >= s3.count) ||
+      (s3.kind === 'noWhistle' && !stats.whistled)) stars.push(3);
   return { stars, signature };
 }

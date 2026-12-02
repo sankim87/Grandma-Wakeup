@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { initPhysics, createSim, DT, toWorld, starsFor, obstacleRect } from './sim.js';
-import { PROPS, PROP_ORDER, DIRS, yawOf, TUNE } from './defs.js';
-import { STAGES, YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE, LINES } from './stages.js';
+import { PROPS, PROP_ORDER, DIRS, yawOf, TUNE, BUILDINGS } from './defs.js';
+import { STAGES, CHAPTERS, COMING, YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE, LINES } from './stages.js';
 import * as A from './assets.js';
 import * as audio from './audio.js';
 import { THEMES, THEME_ORDER, DEFAULT_THEME } from './themes.js';
@@ -20,7 +20,7 @@ function loadSave() {
 }
 const save = loadSave();
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* 저장 못 해도 게임은 돼요 */ } }
-if (params.has('unlock')) save.open = 5;
+if (params.has('unlock')) save.open = STAGES.length;
 
 // ── 렌더러와 장면 ──
 const canvas = $('scene');
@@ -212,6 +212,7 @@ function missionOf(st) {
     case 'broadcast': return [{ p: at(goalItem('speaker')).setY(1.6), t: `${st.broadcastAt}초 이장 방송이 나와도` }, { p: head, t: '할매가 계속 자게 해요' }];
     case 'eave': { const m = at(goalItem('mompe')), g = at(goalItem('gomusin')); return [{ p: m.clone().lerp(g, .5), t: '몸빼와 고무신을', also: [m, g] }, { p: P((EAVE.minX + EAVE.maxX) / 2, .3, (EAVE.minZ + EAVE.maxZ) / 2), t: `${st.rainAt}초 전에 처마 밑으로` }]; }
     case 'wake': return [{ p: at(goalItem('popper')), t: '뻥튀기를 터뜨려' }, { p: head, t: '할매를 깨워요' }];
+    case 'defuse': { const pump = buildingVis[0]; const h = pump ? P(pump.handleAt.x, 1.1, pump.handleAt.z) : P(0, 1, 0); return [{ p: h, t: '펌프 손잡이를 눌러' }, { p: at(goalItem('stove')), t: `${st.boilAt}초 전에 화덕 불을 꺼요` }]; }
   }
   return [];
 }
@@ -779,6 +780,12 @@ function overlayFor(type, pl) {
     case 'speaker': add(new THREE.RingGeometry(TUNE.waveRadius - .04, TUNE.waveRadius, 64), '#f97316', .5); break;
     case 'popper': { const [lx, lz] = [.05, .1]; const r = add(new THREE.RingGeometry(TUNE.blastRadius - .04, TUNE.blastRadius, 64), '#ef4444', .5); r.position.set(lx, .02, lz); break; }
     case 'gomusin': { const a = add(new THREE.PlaneGeometry(.12, TUNE.hopForward * .9), '#a855f7', .45); a.position.set(0, .02, TUNE.hopForward * .45 + .2); const tip = add(new THREE.CircleGeometry(.16, 3), '#a855f7', .55); tip.rotation.z = Math.PI / 2; tip.position.set(0, .02, TUNE.hopForward + .2); break; }
+    case 'hojokban': { // 튕겨 올리는 방향: 보는 쪽으로 솟는 화살표
+      const a = add(new THREE.PlaneGeometry(.12, .8), '#16a34a', .45); a.position.set(0, .02, .55);
+      const tip = add(new THREE.CircleGeometry(.17, 3), '#16a34a', .6); tip.rotation.z = Math.PI / 2; tip.position.set(0, .02, .98);
+      const up = new THREE.Mesh(new THREE.ConeGeometry(.08, .22, 10), new THREE.MeshBasicMaterial({ color: '#16a34a', transparent: true, opacity: .6 })); up.position.set(0, .62, 0); g.add(up);
+      break;
+    }
     case 'cooker': { const c = new THREE.Mesh(new THREE.CylinderGeometry(TUNE.steamRadius, TUNE.steamRadius, TUNE.steamTop, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: .18, depthWrite: false, side: THREE.DoubleSide })); c.position.y = TUNE.steamTop / 2 + .35; g.add(c); break; }
   }
   return g;
@@ -867,6 +874,7 @@ function staticBlocks() {
   const b = [[PYEONGSANG.x, PYEONGSANG.z, PYEONGSANG.hx + .1, PYEONGSANG.hz + .1], [STONE.x, STONE.z, STONE.hx + .05, STONE.hz + .05]];
   if (stage?.basket) b.push([stage.basket.x, stage.basket.z, stage.basket.r, stage.basket.r]);
   for (const o of stage?.obstacles || []) { const r = obstacleRect(o); b.push([o.x, o.z, r.hx + .05, r.hz + .05]); }
+  for (const bd of stage?.buildings || []) b.push([bd.x, bd.z, .3, .3]);
   return b;
 }
 function canPlace(pl, ignore) {
@@ -887,9 +895,12 @@ async function loadStage(id) {
   for (const it of [...items]) removeItem(it);
   stage = STAGES.find(s => s.id === id);
   stageDeco.clear();
+  for (const v of buildingVis) { scene.remove(v.stream); v.stream.geometry.dispose(); }
   if (stage.basket) stageDeco.add(buildBasket(stage.basket));
   if (stage.goal === 'eave') stageDeco.add(buildEave());
   for (const o of stage.obstacles || []) stageDeco.add(buildObstacle(o));
+  buildingVis.length = 0;
+  for (const [i, bd] of (stage.buildings || []).entries()) { const v = await buildBuilding(bd, i); buildingVis.push(v); stageDeco.add(v.group); }
   setSunset(!!stage.sunset);
   for (const f of stage.fixtures) items.push(await makeItem({ ...f, fixed: true }, true));
   const saved = (() => { try { return JSON.parse(localStorage.getItem('gw-layout-' + id) || 'null'); } catch { return null; } })();
@@ -910,6 +921,35 @@ async function loadStage(id) {
   playStageIntro();
   audio.startBgm(90); audio.setTempo(90); audio.duckBgm(false); audio.setAmbience(stage.sunset ? 'dusk' : 'day');
 }
+// ── 고정 건물 장치 (작두펌프) ──
+const buildingVis = [];
+async function buildBuilding(bd, i) {
+  const def = BUILDINGS[bd.kind];
+  const mod = await import(`${A.assetBase()}sets/village-market/buildings/${def.asset}/${def.asset}.js`);
+  const asset = mod[def.fn]({});
+  for (const k of def.hide || []) if (asset.parts?.[k]) asset.parts[k].visible = false;
+  asset.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const group = new THREE.Group(), inner = new THREE.Group();
+  asset.root.position.set(...def.offset); inner.add(asset.root); group.add(inner);
+  group.position.set(bd.x, 0, bd.z); group.rotation.y = yawOf(bd.rot);
+  const [hx, hy, hz] = def.handle, [sx, sy, sz] = def.spout;
+  const [hwx, hwz] = toWorld(bd, hx, hz), [swx, swz] = toWorld(bd, sx, sz), [dx, dz] = DIRS[bd.rot];
+  const v = { id: 'b' + i, bd, def, asset, group, inner, handleAt: { x: hwx, z: hwz }, spout: new THREE.Vector3(swx, sy, swz), target: new THREE.Vector3(swx + dx * TUNE.waterReach, 0, swz + dz * TUNE.waterReach) };
+  // 편집 안내: 손잡이 끝 표시와 물이 떨어지는 자리
+  v.overlay = new THREE.Group(); group.add(v.overlay);
+  const tag = label('손잡이 끝', '#1e3a8a'); tag.scale.multiplyScalar(.7); tag.position.set(hx, hy + .45, hz); v.overlay.add(tag);
+  const hm = new THREE.Mesh(new THREE.RingGeometry(.16, .22, 24), new THREE.MeshBasicMaterial({ color: '#3b82f6', transparent: true, opacity: .8, depthTest: false, side: THREE.DoubleSide }));
+  hm.rotation.x = -Math.PI / 2; hm.position.set(hx, hy + .12, hz); hm.renderOrder = 5; v.overlay.add(hm);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(TUNE.waterRadius - .05, TUNE.waterRadius, 40), new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(sx, .03, sz + TUNE.waterReach); v.overlay.add(ring);
+  // 물줄기: 주둥이에서 떨어지는 자리까지 포물선 관
+  const mid = v.spout.clone().lerp(v.target, .5); mid.y = sy + .35;
+  const curve = new THREE.QuadraticBezierCurve3(v.spout.clone(), mid, v.target.clone().setY(.05));
+  v.stream = new THREE.Mesh(new THREE.TubeGeometry(curve, 30, .07, 10, false), new THREE.MeshStandardMaterial({ color: '#2f9be0', transparent: true, opacity: .85, roughness: .1, metalness: 0, emissive: '#1d6fa5', emissiveIntensity: .45 }));
+  v.stream.visible = false; scene.add(v.stream); v.curve = curve;
+  return v;
+}
+function resetBuildings() { for (const v of buildingVis) { v.stream.visible = false; v.flowEnd = 0; v.overlay.visible = true; } }
 function saveLayout() {
   const list = items.filter(i => !i.fixed).map(i => ({ type: i.pl.type, x: +i.pl.x.toFixed(3), z: +i.pl.z.toFixed(3), rot: i.pl.rot, opt: i.pl.opt, throwPower: i.pl.throwPower || 0, throwAt: i.pl.throwAt || 0 }));
   try { localStorage.setItem('gw-layout-' + stage.id, JSON.stringify(list)); } catch { /* 무시 */ }
@@ -994,6 +1034,7 @@ function updateMeters() {
   let txt = '';
   if (stage.broadcastAt) txt = t < stage.broadcastAt ? `방송까지 ${(stage.broadcastAt - t).toFixed(1)}초` : '방송 중!';
   if (stage.rainAt) txt = `소나기까지 ${Math.max(0, stage.rainAt - t).toFixed(1)}초`;
+  if (stage.boilAt) txt = sim?.doused ? '불 꺼짐!' : t < stage.boilAt ? `주전자 끓기까지 ${(stage.boilAt - t).toFixed(1)}초` : '삐이익!';
   const hasCooker = items.some(i => i.pl.type === 'cooker');
   if (!txt && hasCooker) txt = t < TUNE.steamDelay ? `밥솥 김까지 ${(TUNE.steamDelay - t).toFixed(1)}초` : '';
   ev.textContent = txt; ev.classList.toggle('hidden', !txt);
@@ -1287,6 +1328,7 @@ function startPlay() {
   reactState = { last: -9, level: 0, propSaid: new Set(), lastLine: 0 };
   slowmo = { until: 0, used: false };
   for (const it of items) { it.overlay.visible = false; it.ring.visible = false; if (it.pin) it.pin.visible = false; }
+  for (const v of buildingVis) v.overlay.visible = false;
   halmae.say('');
   setPip(true); updatePip(0);
   audio.sfx('start'); audio.setTempo(120);
@@ -1303,7 +1345,9 @@ function stopPlay(silent) {
     if (it.flyer) { scene.remove(it.flyer); it.flyer = null; it.asset.parts.pants.visible = true; }
     if (it.pl.type === 'fan') it.asset.idleEnabled = false;
     if (it.pl.type === 'mompe') it.asset.idleEnabled = true;
+    if (it.pl.type === 'stove') { if (it.asset.parts?.ember) it.asset.parts.ember.visible = true; if (it.asset.parts?.steam) it.asset.parts.steam.visible = true; }
   }
+  resetBuildings();
   for (const fx of effects) fx.dispose(); effects.length = 0; clearJiggles(); hitStopUntil = 0;
   rain.visible = false;
   slowmo = { until: 0, used: false }; setCrisis(false); endCine(); setPip(false);
@@ -1399,7 +1443,8 @@ const rain = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBa
 rain.visible = false; scene.add(rain);
 
 // ── 시뮬레이션 이벤트 → 화면·소리·할매 ──
-function itemById(id) { return items[id]; }
+function itemById(id) { return typeof id === 'string' && id[0] === 'b' ? buildingVis[+id.slice(1)] : items[id]; }
+const lvOf = e => e.speed ? audio.hitLevel(e.speed) : .7; // 충돌 세기(0~1). 세기가 없는 이벤트는 보통 세기로 봐요.
 function handleEvent(e) {
   const it = e.id != null ? itemById(e.id) : null;
   switch (e.kind) {
@@ -1416,17 +1461,17 @@ function handleEvent(e) {
     case 'hop': audio.sfx('hop', it?.group.position); kick(it, -3.2, 0); if (it) puff(it.group.position.x, .05, it.group.position.z, '#e2d2ae', 6, .7, .5); break;
     case 'overturn': { audio.sfx('thud'); floatText('엎어짐! 쉿', e.x, 1.1, e.z, '#2f6b4f'); ripple(e.x, e.z, .9, '#22c55e', .6); puff(e.x, .1, e.z, '#d8c29a', 14, 1.2, .9); break; }
     case 'throw': { audio.sfx('throw', it.group.position); kick(it, -2.5, 0); trail(it); const c = it.group.position; floatText('휙!', c.x, .9, c.z, '#c2410c'); break; }
-    case 'clang': { audio.sfx('clang', it.group.position); kick(it, 2, 5); hitStop(60); const c = it.group.position; floatText('깡!', c.x, 1.0, c.z, '#475569'); ripple(c.x, c.z, 1.2, '#94a3b8', .5); break; }
+    case 'clang': { const l = lvOf(e); audio.sfx('clang', it.group.position, .45 + .7 * l); audio.impact('tin', 'dirt', e.speed || 3, it.group.position, .8); kick(it, 1 + 2 * l, 5); if (l > .45) hitStop(40 + 50 * l); const c = it.group.position; floatText('깡!', c.x, 1.0, c.z, '#475569'); ripple(c.x, c.z, 1.2, '#94a3b8', .5); break; }
     case 'shatter': {
-      audio.sfx('shatter', it?.group.position); hitStop(110); floatText('쨍그랑!', e.x, 1.1, e.z, '#b45309');
+      audio.sfx('shatter', it?.group.position); audio.impact('glass', 'stone', 6, it?.group.position, .9); audio.impact('brass', 'dirt', 5, it?.group.position, .7); hitStop(110); floatText('쨍그랑!', e.x, 1.1, e.z, '#b45309');
       puff(e.x, .2, e.z, '#e6c25a', 22, 2.2, 1.3); ripple(e.x, e.z, 1.8, '#f59e0b', .6);
       it.group.visible = false; shakeScreen(.25);
       break;
     }
-    case 'land': audio.sfx('land', it?.group.position); kick(it, 3.2, 1); if (it) puff(it.group.position.x, .05, it.group.position.z, '#d8c29a', 8, .9, .6); break;
-    case 'thud': audio.sfx('thud', it.group.position); kick(it, 2.2, 3); puff(it.group.position.x, .1, it.group.position.z, '#d8c29a', 8, .9, .8); break;
-    case 'rattle': it.asset.playGag(); audio.sfx('rattle', it.group.position); kick(it, .6, 3.5); break;
-    case 'break': shakeScreen(.4); hitStop(140); audio.sfx('break', it.group.position); puff(it.pl.x, .5, it.pl.z, '#7a4a2a', 26, 2.4, 1.6); it.asset.root.visible = false; halmae.say(LINES.broken, true); break;
+    case 'land': { const l = lvOf(e); audio.sfx('land', it?.group.position, .35 + .75 * l); audio.impact('rubber', 'dirt', e.speed || 3, it?.group.position); kick(it, 1.2 + 3 * l, 1); if (it) puff(it.group.position.x, .05, it.group.position.z, '#d8c29a', 3 + Math.round(9 * l), .5 + .6 * l, .6); break; }
+    case 'thud': { const l = lvOf(e); audio.sfx('thud', it.group.position, .35 + .75 * l); audio.impact('basin', 'dirt', e.speed || 3, it.group.position); kick(it, 1 + 2.4 * l, 3); puff(it.group.position.x, .1, it.group.position.z, '#d8c29a', 3 + Math.round(8 * l), .5 + .6 * l, .8); break; }
+    case 'rattle': it.asset.playGag(); audio.sfx('rattle', it.group.position); audio.impact('clay', 'dirt', e.speed || 2, it.group.position, .8); kick(it, .6, 3.5); break;
+    case 'break': shakeScreen(.4); hitStop(140); audio.sfx('break', it.group.position); audio.impact('clay', 'stone', 6, it.group.position); audio.impact('glass', 'dirt', 4, it.group.position, .5); puff(it.pl.x, .5, it.pl.z, '#7a4a2a', 26, 2.4, 1.6); it.asset.root.visible = false; halmae.say(LINES.broken, true); break;
     case 'broadcast': it.asset.playGag(); audio.sfx('broadcast', it.group.position); kick(it, 1, 2); break;
     case 'wave': ripple(e.x, e.z, e.r, '#f97316', 1.1); audio.sfx('wave'); break;
     case 'steam': it.asset.playGag(); audio.sfx('steam', it.group.position); kick(it, -1.5, 0); break;
@@ -1441,6 +1486,36 @@ function handleEvent(e) {
     case 'noise': {
       if (e.amount >= 2) ripple(e.x, e.z, Math.min(2.2, .4 + e.amount / 25), '#eab308', .7, .035);
       halmaeReact(e);
+      break;
+    }
+    case 'hit': { // 규칙 소리가 없는 일반 충돌: 재질과 세기에 맞는 녹음을 내요
+      audio.impact(e.a, e.b, e.speed, e);
+      const l = audio.hitLevel(e.speed);
+      if (it && l > .25) kick(it, .6 + 1.6 * l, 2);
+      if (l > .4 && (e.a === 'dirt' || e.b === 'dirt') && e.y < .4) puff(e.x, .04, e.z, '#d8c29a', Math.round(2 + 6 * l), .4 + .5 * l, .5);
+      break;
+    }
+    case 'kick': { // 호족반이 들썩이며 튕김
+      it.asset.playGag?.(); kick(it, -2.6, 4); const c = it.group.position;
+      audio.impact('wood', 'dirt', 4, c); audio.sfx('hop', c, .7);
+      floatText('들썩!', c.x, .9, c.z, '#15803d'); puff(c.x, .05, c.z, '#d8c29a', 8, .8, .6);
+      const tg = itemById(e.target); if (tg) trail(tg);
+      break;
+    }
+    case 'pump': { it.asset.playGag?.(); audio.sfx('pump', it.group.position); kick(it, .8, 2); floatText('펌프질!', it.handleAt.x, 1.6, it.handleAt.z, '#1d4ed8'); break; }
+    case 'water': { it.stream.visible = true; it.flowEnd = e.t + TUNE.waterTime; audio.sfx('splash', it.target); ripple(e.x, e.z, .9, '#38bdf8', .8); break; }
+    case 'douse': {
+      audio.sfx('sizzle', it.group.position); floatText('치익! 불 꺼짐', e.x, 1.1, e.z, '#0369a1');
+      puff(e.x, .6, e.z, '#f1f5f9', 26, 1.4, 1.6); ripple(e.x, e.z, 1.1, '#38bdf8', .7);
+      if (it.asset.parts?.ember) it.asset.parts.ember.visible = false;
+      if (it.asset.parts?.steam) it.asset.parts.steam.visible = false;
+      halmae.say(LINES.douse); kick(it, 1.4, 2);
+      break;
+    }
+    case 'whistle': {
+      it.asset.playGag?.(); audio.sfx('whistle', it.group.position, e.covered ? .5 : 1); shakeScreen(e.covered ? .15 : .35); kick(it, 2, 6);
+      const c = it.group.position; floatText(e.covered ? '삐이익… (덮어서 절반)' : '삐이이익!!', c.x, 1.3, c.z, '#dc2626'); ripple(c.x, c.z, 2.4, '#ef4444', .9);
+      if (e.covered) halmae.say(LINES.whistle);
       break;
     }
     case 'bump-halmae': floatText('할매를 건드림!', HALMAE_HEAD.x, 1.3, HALMAE_HEAD.z, '#d6342c'); break;
@@ -1573,7 +1648,7 @@ function showResult(ok, stars, msg, signature, stats, quote = '', e = {}) {
     const sigs = save.sigs[stage.id] || [];
     if (signature && !sigs.includes(signature)) sigs.push(signature);
     save.sigs[stage.id] = sigs;
-    save.open = Math.max(save.open, Math.min(5, stage.id + 1));
+    save.open = Math.max(save.open, Math.min(STAGES.length, stage.id + 1));
     writeSave();
   }
   $('result-title').textContent = ok ? (stage.goal === 'wake' ? '뻥이요! 성공' : '성공!') : (stage.goal === 'wake' ? '아직이에요' : '할매가… 깼어요?');
@@ -1588,14 +1663,14 @@ function showResult(ok, stars, msg, signature, stats, quote = '', e = {}) {
   $('result-msg').textContent = [msg, extra.trim()].filter(Boolean).join('\n');
   const next = $('result-next');
   next.classList.toggle('hidden', !ok);
-  next.textContent = stage.id < 5 ? '다음 판' : '스테이지 목록';
+  next.textContent = stage.id < STAGES.length ? '다음 판' : '스테이지 목록';
   $('result').classList.remove('hidden');
   stars.forEach((n, i) => setTimeout(() => audio.sfx('star'), 200 + i * 220));
 }
 $('result-retry').onclick = () => { stopPlay(); };
 $('result-next').onclick = async () => {
   $('result').classList.add('hidden');
-  if (stage.id < 5) await loadStage(stage.id + 1);
+  if (stage.id < STAGES.length) await loadStage(stage.id + 1);
   else { stopPlay(true); showSelect(); }
 };
 
@@ -1607,21 +1682,38 @@ const STAGE_LOOK = {
   broadcast: { icon: '📢', goal: '방송 끝까지 잠 지키기' },
   eave: { icon: '🌧️', goal: '빨래·고무신 → 처마 밑' },
   wake: { icon: '💥', goal: '뻥튀기로 할매 깨우기' },
+  defuse: { icon: '🫖', goal: '주전자 끓기 전 불 끄기' },
 };
+let selChapter = null;
 function showSelect() {
   mode = 'idle';
   $('hud').classList.add('hidden'); $('title').classList.add('hidden'); $('result').classList.add('hidden');
   const list = $('stage-list'); list.innerHTML = '';
   let total = 0;
-  for (const s of STAGES) {
+  for (const s of STAGES) total += (save.stars[s.id] || []).length;
+  // 장(chapter) 칸: 열린 판이 있는 마지막 장을 먼저 보여 줘요
+  const chs = [...new Set(STAGES.map(s => s.chapter || 1))];
+  const openCh = s => STAGES.some(x => (x.chapter || 1) === s && x.id <= save.open);
+  if (!selChapter || !openCh(selChapter)) selChapter = chs.filter(openCh).pop() || 1;
+  const tabs = $('chapter-tabs'); tabs.innerHTML = '';
+  for (const c of chs) {
+    const st = STAGES.filter(x => (x.chapter || 1) === c), got = st.reduce((n, x) => n + (save.stars[x.id] || []).length, 0);
+    const t = document.createElement('button'); t.className = 'ch-tab'; t.setAttribute('aria-pressed', c === selChapter); t.disabled = !openCh(c);
+    t.innerHTML = `${openCh(c) ? '' : '🔒 '}${CHAPTERS[c] || c + '장'} <small>★ ${got}/${st.length * 3}</small>`;
+    t.onclick = () => { selChapter = c; audio.sfx('click'); showSelect(); };
+    tabs.appendChild(t);
+  }
+  const shown = STAGES.filter(x => (x.chapter || 1) === selChapter);
+  const soon = COMING.filter(x => x.chapter === selChapter && !STAGES.some(y => y.id === x.id));
+  list.style.gridTemplateColumns = `repeat(${shown.length + soon.length}, 1fr)`;
+  for (const s of shown) {
     const b = document.createElement('button');
     const got = save.stars[s.id] || [];
-    total += got.length;
     const locked = s.id > save.open;
     const fresh = !locked && got.length === 0;
     const g = STAGE_LOOK[s.goal] || STAGE_LOOK.basket;
     b.className = `stage-btn st-${s.id}${locked ? ' locked' : ''}${fresh ? ' fresh' : ''}${got.length === 3 ? ' perfect' : ''}`;
-    b.style.setProperty('--i', s.id - 1);
+    b.style.setProperty('--i', shown.indexOf(s));
     b.disabled = locked;
     b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon">${locked ? '🔒' : g.icon}</i>${s.sunset ? '<i class="st-sun"></i>' : ''}${s.rainAt ? '<i class="st-rain"></i>' : ''}</span>`
       + `<span class="st-num">${s.id}</span>${fresh ? '<span class="st-new">도전!</span>' : ''}`
@@ -1629,6 +1721,13 @@ function showSelect() {
       + `<span class="s">${[1, 2, 3].map(n => `<i class="${got.includes(n) ? 'on' : ''}">★</i>`).join('')}</span>`;
     b.onmouseenter = () => { if (!locked) audio.sfx('tick'); };
     b.onclick = async () => { audio.sfx('click'); $('select').classList.add('hidden'); $('hud').classList.remove('hidden'); audio.unlockAudio(); await loadStage(s.id); };
+    list.appendChild(b);
+  }
+  for (const s of soon) { // 만드는 중인 판
+    const b = document.createElement('button');
+    b.className = `stage-btn st-${s.id} locked soon`; b.disabled = true; b.style.setProperty('--i', shown.length + soon.indexOf(s));
+    b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon">🚧</i></span><span class="st-num">${s.id}</span>`
+      + `<span class="st-body"><b>${s.name}</b><em class="st-goal">만드는 중이에요</em><small></small></span><span class="s"><i>★</i><i>★</i><i>★</i></span>`;
     list.appendChild(b);
   }
   $('star-total').innerHTML = `<i>★</i> ${total} <small>/ ${STAGES.length * 3}</small>`;
@@ -1705,6 +1804,7 @@ function frame() {
   }
   const adt = dt * (mode === 'play' ? speed * (performance.now() < slowmo.until ? .3 : 1) : 1);
   for (const it of items) it.asset.update(adt);
+  for (const v of buildingVis) { v.asset.update?.(adt, performance.now() / 1000); if (v.stream.visible) { v.stream.material.opacity = .75 + Math.sin(performance.now() / 50) * .1; if (!sim || (mode === 'play' && sim.t > v.flowEnd)) v.stream.visible = false; else if (Math.random() < .3) puff(v.target.x, .05, v.target.z, '#bfe3f7', 2, .5, .4); } }
   tickJiggles(dt);
   for (const it of items) if (it.blob) { const p = it.group.position, k = Math.max(.25, 1 - p.y * .5); it.blob.position.set(p.x, .007, p.z); it.blob.scale.set(it.blobR * 2.3 * (2 - k), it.blobR * 2.3 * (2 - k), 1); it.blob.material.opacity = .5 * k; it.blob.visible = it.group.visible; }
   if (missionFx.children.length) tickMission(dt, performance.now());
@@ -1797,6 +1897,6 @@ async function boot() {
     $('loading').classList.add('hidden');
     showTitle();
   }
-  window.__game = { cut, faceCam, aimFaceCam, renderer, get sim() { return sim; }, get mode() { return mode; }, items: () => items, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
+  window.__game = { cut, faceCam, aimFaceCam, renderer, get sim() { return sim; }, get mode() { return mode; }, items: () => items, buildings: buildingVis, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
 }
 boot();

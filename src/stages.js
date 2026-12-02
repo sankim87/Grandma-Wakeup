@@ -9,7 +9,7 @@ export const EAVE = { minX: -3.2, maxX: 3.2, minZ: -2.15, maxZ: -1.25 };
 
 export const STAGES = [
   {
-    id: 1, name: '빨래 걷기', goal: 'basket',
+    id: 1, chapter: 1, name: '빨래 걷기', goal: 'basket',
     brief: '바람으로 빨랫줄의 몸빼를 소쿠리에 넣어요.',
     learn: '소품을 끌어다 놓고, 휠이나 ⟳ 버튼으로 돌린 뒤 ▶ 재생을 눌러요.',
     unlock: ['fan', 'mompe'], limit: 14, hands: 0,
@@ -20,7 +20,7 @@ export const STAGES = [
     hint: '감나무가 곧은 길을 막아요. 비스듬한 바람으로 나무를 비켜 간 뒤, 옆바람으로 소쿠리 쪽으로 꺾어 보세요.',
   },
   {
-    id: 2, name: '고무신 제자리', goal: 'stone',
+    id: 2, chapter: 1, name: '고무신 제자리', goal: 'stone',
     brief: '고무신을 평상 앞 댓돌에 올려요.',
     learn: '움직이는 물체가 부딪히면 다른 소품이 깨어나요. 고무신은 손으로 던질 수도 있어요(손 1번).',
     unlock: ['gomusin', 'darai'], limit: 14, hands: 1,
@@ -34,7 +34,7 @@ export const STAGES = [
     hint: '장작더미가 다라이 길을 막아요. 고무신을 하나 더 놓고 "던지기"로 고정 고무신을 맞혀 보세요.',
   },
   {
-    id: 3, name: '조용한 방송', goal: 'broadcast',
+    id: 3, chapter: 1, name: '조용한 방송', goal: 'broadcast',
     brief: '10초에 나오는 이장 방송이 끝날 때까지 할매가 계속 자요.',
     learn: '몸빼로 시끄러운 소품을 덮으면 소리가 절반이 돼요.',
     unlock: ['speaker', 'jangdok', 'dosirak'], limit: 17, broadcastAt: 10, hands: 1,
@@ -47,7 +47,7 @@ export const STAGES = [
     hint: '감나무가 앞을 막아요. 옆에서 몸빼를 날려 확성기 기둥을 덮어 보세요.',
   },
   {
-    id: 4, name: '소나기 전에', goal: 'eave', rainAt: 16,
+    id: 4, chapter: 1, name: '소나기 전에', goal: 'eave', rainAt: 16,
     brief: '16초에 소나기가 와요. 그 전에 몸빼와 고무신을 처마 밑으로 옮겨요.',
     learn: '보온밥솥은 8초가 지나면 저절로 김을 뿜어요.',
     unlock: ['cooker', 'bowl'], limit: 16, hands: 2,
@@ -61,7 +61,7 @@ export const STAGES = [
     hint: '돌담이 몸빼 길을 막아요. 빨랫줄 밑에 밥솥을 두면 김이 몸빼를 띄워요. 고무신은 다라이로 밀어 보세요.',
   },
   {
-    id: 5, name: '뻥이요! 저녁 먹어요', goal: 'wake', sunset: true,
+    id: 5, chapter: 1, name: '뻥이요! 저녁 먹어요', goal: 'wake', sunset: true,
     brief: '이번에는 반대로, 뻥튀기 기계를 터뜨려 할매를 깨워요.',
     learn: '지금까지 배운 연쇄를 모두 이어 보세요.',
     unlock: ['popper'], limit: 25, hands: 2,
@@ -70,6 +70,29 @@ export const STAGES = [
     star3: { kind: 'chainTypes', count: 8, text: '소품 8종이 모두 연쇄에 들어가요' },
     hint: '돌담이 뻥튀기 소리를 30% 막아요. 발판에 물건을 보내고, 확성기나 깨지는 놋주발로 소리를 보태 보세요.',
   },
+  {
+    id: 6, chapter: 2, name: '주전자가 끓기 전에', goal: 'defuse', boilAt: 12,
+    brief: '12초에 연탄 화덕 주전자가 "삐이익" 울려요. 그 전에 펌프 물로 불을 꺼요.',
+    learn: '호족반은 부딪힌 물건을 보는 쪽 위로 튕겨 올려요. 펌프 손잡이 끝에 0.4 kg 넘는 물건이 닿으면 물이 나와요.',
+    unlock: ['hojokban'], limit: 16, hands: 1,
+    buildings: [{ kind: 'pump', x: -2.5, z: -1.25, rot: 2 }],
+    obstacles: [{ kind: 'wood', x: -1.0, z: .2, axis: 'z' }],
+    fixtures: [
+      { type: 'stove', x: -.25, z: -1.25, rot: 0, tag: 'goal' },
+      { type: 'mompe', x: -2.2, z: 1.4, rot: 0 },
+    ],
+    star3: { kind: 'noWhistle', text: '주전자가 한 번도 울리지 않아요' },
+    hint: '펌프 손잡이 끝은 키보다 높아요. 호족반을 손잡이 앞에 두고 무거운 물건을 호족반에 맞혀 보세요. 고무신은 너무 가벼워요.',
+  },
+];
+
+// 장(chapter) 이름. 낮잠 지도에서 장마다 칸을 나눠요.
+export const CHAPTERS = { 1: '1장 마당 낮잠', 2: '2장 뒤뜰과 대문' };
+// 아직 만들지 않은 판. 낮잠 지도에 잠긴 카드로 미리 보여 줘요.
+export const COMING = [
+  { id: 7, chapter: 2, name: '할매 금가락지' },
+  { id: 8, chapter: 2, name: '철수의 장난' },
+  { id: 9, chapter: 2, name: '할배 자장가' },
 ];
 
 export const LINES = {
@@ -92,7 +115,12 @@ export const LINES = {
     darai: '다라이 굴리지 마래이,\n김장할 때 써야 된다!',
     jangdok: '장독 건드리지\n마래이…',
     cooker: '밥 다 됐나…\n쪼매 있다 무께…',
+    hojokban: '상 엎지 마래이,\n그거 혼수품이다…',
+    pump: '누가 물 퍼 쓰노…\n물세 아깝다…',
+    stove: '주전자 물 다 쫄았나…',
   },
+  whistle: '아이고 시끄러바라!\n주전자 누가 올렸노!',
+  douse: '(쿨쿨) …불 껐재?\n연탄 아깝다…',
   broken: '내 장독! 삼 년 묵은 된장\n우짜노, 이노무 시끼야!',
   stage5Start: '(쿨쿨) …저녁은 해가\n져야 묵는 기다…',
   stage5Win: '뭐꼬 이 난리는! …저녁\n무라꼬? 우리 강새이 다 컸네!',

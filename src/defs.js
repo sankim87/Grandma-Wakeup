@@ -68,9 +68,51 @@ export const PROPS = {
     output: '김이 위로 1.9 m 솟아 가벼운 물체를 띄워요',
     noise: 15, footprint: [[0, 0, .26]],
   },
+  hojokban: {
+    name: '열두 모 호족반', asset: 'hojokban', fn: 'createHojokban', opts: { proportions: 'reference' }, scale: 1.4,
+    input: '물건이 떨어지거나 부딪히면 한쪽 발이 들썩여요',
+    output: '부딪힌 물건을 보는 쪽 위로 1 m 넘게 튕겨 올려요',
+    noise: 4, footprint: [[0, 0, .34]],
+  },
+  stove: {
+    name: '연탄 화덕', asset: 'yeontan-stove', fn: 'createYeontanStove', opts: {}, scale: 1.3,
+    input: '정해진 시각이 되면 주전자가 끓어요. 물을 맞으면 불이 꺼져요',
+    output: '"삐이익" 3초. 거의 누구라도 깨는 소리예요. 몸빼로 덮으면 절반이 돼요',
+    noise: 45, footprint: [[0, 0, .35], [.38, 0, .25]],
+  },
 };
 
-export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper'];
+// 고정 건물 장치예요. 판의 stages.js buildings에 놓고, 플레이어는 옮길 수 없어요.
+export const BUILDINGS = {
+  pump: {
+    name: '작두펌프', asset: 'village-pump', fn: 'createVillagePump', hide: ['apron', 'pyeongsang', 'trellisTree'], offset: [.97, 0, .04],
+    input: '손잡이 끝에 0.4 kg 넘는 물건이 떨어지거나 세게 부딪히면',
+    output: '펌프질 3번 뒤 물줄기가 주둥이 쪽 1.8 m 앞에 2초 동안 떨어져요',
+    handle: [0, 1.12, -.9], spout: [0, .62, .45],
+  },
+};
+
+// 재질 표: 마찰(friction), 반발(bounce), 그리고 부딪힐 때 나는 소리 묶음(sound)을 함께 정해요.
+// 마찰은 두 물체 값의 평균으로 계산돼요. 소리 묶음 이름은 audio.js의 MAT_SOUND와 같아요.
+export const MATERIALS = {
+  dirt:    { name: '흙 마당', friction: .8, bounce: 0, sound: 'dirt' },
+  stone:   { name: '돌', friction: .9, bounce: .05, sound: 'stone' },
+  wood:    { name: '나무', friction: .65, bounce: .1, sound: 'wood' },
+  rubber:  { name: '고무', friction: .95, bounce: .08, sound: 'rubber' },
+  basin:   { name: '고무 다라이', friction: .3, bounce: .2, sound: 'basin' },
+  tin:     { name: '양은', friction: .35, bounce: .3, sound: 'tin' },
+  brass:   { name: '놋쇠', friction: .3, bounce: .15, sound: 'brass' },
+  clay:    { name: '옹기', friction: .7, bounce: .05, sound: 'clay' },
+  metal:   { name: '쇠', friction: .5, bounce: .1, sound: 'metal' },
+  plastic: { name: '플라스틱', friction: .5, bounce: .2, sound: 'plastic' },
+  cloth:   { name: '천', friction: .6, bounce: 0, sound: 'cloth' },
+};
+export const PROP_MATERIAL = {
+  fan: 'metal', mompe: 'cloth', speaker: 'metal', gomusin: 'rubber', popper: 'metal',
+  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal',
+};
+
+export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban'];
 
 export const TUNE = {
   windRange: 3, swingPeriod: 4, windCos: .82, windForce: 7.5, windTop: 2.1,
@@ -79,9 +121,13 @@ export const TUNE = {
   hopUp: 4.3, hopForward: 1.45, hopCooldown: .7,
   waveRadius: 4, pulses: 4, pulseGap: 1,
   blastRadius: 2.2, blastImpulse: 3.2,
-  impactMin: .8, jangdokBreak: 4.2,
+  impactMin: .8, jangdokBreak: 4.2, hitMin: .6,
   throwSpeed: [0, 2.0, 3.2, 4.4], throwUp: 3.6, throwTimes: [0, 2, 4, 6, 8],
   clangMin: 1.5, shatterMin: 4.4, wallMuffle: .7,
   noiseNear: 2, noiseFar: 6, noiseFarFactor: .3,
   quietDelay: 3, decay: 2,
+  // 2장
+  kickUp: 4.6, kickForward: 1.5, kickCooldown: .6, // 호족반이 튕기는 세기
+  pumpMass: .4, pumpHard: 3, pumpStroke: 1.4, waterTime: 2, waterReach: 1.8, waterRadius: .5,
+  whistleTime: 3, whistleNoise: 110, // 주전자 소리는 거리와 상관없이 할매를 깨워요. 몸빼로 덮으면 55예요
 };
