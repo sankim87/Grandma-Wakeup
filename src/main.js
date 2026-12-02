@@ -7,6 +7,7 @@ import { PROPS, PROP_ORDER, DIRS, yawOf, TUNE } from './defs.js';
 import { STAGES, YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE, LINES } from './stages.js';
 import * as A from './assets.js';
 import * as audio from './audio.js';
+import { THEMES, THEME_ORDER, DEFAULT_THEME } from './themes.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -76,7 +77,7 @@ function measureHud() {
   if (!$('hud').classList.contains('hidden')) {
     const top = document.querySelector('#hud .top').getBoundingClientRect();
     const bottom = document.querySelector('#hud .bottom').getBoundingClientRect();
-    topPx = narrow ? top.bottom + 4 : 20;
+    topPx = narrow ? top.bottom + 4 : h < 520 ? top.bottom - 24 : 20;
     botPx = h - bottom.top + 4;
   }
   hudInset = { top: topPx, bottom: botPx };
@@ -90,7 +91,8 @@ function updateCamera() {
   camera.lookAt(CAM_TARGET); camera.updateMatrixWorld();
   // 마당 전체가 화면 안에 들어오도록 직교 카메라 범위를 맞춰요. 위·아래 HUD 자리를 비워요.
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const p of FIT_PTS) { tmpV.set(...p).applyMatrix4(camera.matrixWorldInverse); minX = Math.min(minX, tmpV.x); maxX = Math.max(maxX, tmpV.x); minY = Math.min(minY, tmpV.y); maxY = Math.max(maxY, tmpV.y); }
+  // 휴대폰 가로처럼 낮은 화면에서는 지붕 끝 대신 마당이 꽉 차게 맞춰요.
+  for (const p of (h < 520 ? FIT_PTS.filter((_, i) => i !== 4 && i !== 5) : FIT_PTS)) { tmpV.set(...p).applyMatrix4(camera.matrixWorldInverse); minX = Math.min(minX, tmpV.x); maxX = Math.max(maxX, tmpV.x); minY = Math.min(minY, tmpV.y); maxY = Math.max(maxY, tmpV.y); }
   const usableH = Math.max(120, h - hudInset.top - hudInset.bottom);
   const scale = Math.max((maxX - minX) / w, (maxY - minY) / usableH) / view.zoom; // 화면 1px당 월드 단위
   const cx = (minX + maxX) / 2 + view.panX, cy = (minY + maxY) / 2 + view.panY;
@@ -111,6 +113,20 @@ function tickCamera(dt) {
 }
 function nudgeView(ch, instant) { Object.assign(viewGoal, ch); clampView(viewGoal); if (instant) { Object.assign(view, viewGoal); updateCamera(); } }
 function resetView() { Object.assign(viewGoal, VIEW0); }
+// 연출 카메라: 할매 얼굴 쪽으로 다가갔다가, 연출이 끝나면 원래 시점으로 돌아와요.
+let viewBeforeCine = null;
+const cineV = new THREE.Vector3();
+function focusHalmae(zoom = 1.7) {
+  if (!halmae) return;
+  if (!viewBeforeCine) viewBeforeCine = { ...viewGoal };
+  halmae.bones.head.getWorldPosition(cineV); cineV.y += .2;
+  cineV.applyMatrix4(camera.matrixWorldInverse);
+  const sc = camera.userData.pxScale;
+  const usableH = innerHeight - hudInset.top - hudInset.bottom;
+  const cx = (camera.left + camera.right) / 2, cy = camera.top - (hudInset.top + usableH / 2) * sc;
+  nudgeView({ panX: view.panX + (cineV.x - cx), panY: view.panY + (cineV.y - cy), zoom: Math.max(view.zoom, zoom) });
+}
+function endCine() { if (viewBeforeCine) { Object.assign(viewGoal, viewBeforeCine); viewBeforeCine = null; } }
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   measureHud();
@@ -279,6 +295,8 @@ function buildObstacle(o) {
   return g;
 }
 
+const hillNear = new THREE.MeshStandardMaterial({ color: '#7ea36a', roughness: 1, flatShading: true });
+const hillFar = new THREE.MeshStandardMaterial({ color: '#8fa8a8', roughness: 1, flatShading: true });
 // ── 마당 바깥 풍경 (돌담 울타리, 나무, 대숲, 산, K-3D 소품) ──
 const scenery = new THREE.Group(); world.add(scenery);
 {
@@ -312,8 +330,6 @@ const scenery = new THREE.Group(); world.add(scenery);
     for (let k = 0; k < 9; k++) { const c = new THREE.Mesh(new THREE.IcosahedronGeometry(.18, 0), cropMat); c.position.set(sx * 11 - 2.2 + k * .55, .25, 8.5 + i * .9); scenery.add(c); }
   }
   // 먼 산 두 겹 (안개에 묻혀 거리감이 나요)
-  const hillNear = new THREE.MeshStandardMaterial({ color: '#7ea36a', roughness: 1, flatShading: true });
-  const hillFar = new THREE.MeshStandardMaterial({ color: '#8fa8a8', roughness: 1, flatShading: true });
   for (const [x, z, sx, sy, m] of [[-14, -16, 9, 4.5, hillNear], [4, -18, 11, 5.5, hillNear], [18, -15, 8, 4, hillNear], [-24, -24, 12, 7, hillFar], [-2, -27, 14, 8, hillFar], [22, -25, 12, 7.5, hillFar], [-20, -6, 6, 3, hillNear], [20, -4, 6, 3, hillNear]]) {
     const h = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), m); h.scale.set(sx, sy, sx * .7); h.position.set(x, -.05, z); h.receiveShadow = true; scenery.add(h);
   }
@@ -407,6 +423,7 @@ function showBubble(text, angry = false) {
   bubble.text = text || '';
   if (!bubble.text) { el.classList.remove('on'); return; }
   el.querySelector('p').textContent = bubble.text;
+  if (!/^드르렁/.test(bubble.text)) audio.sfx(angry ? 'grumble' : 'mumble');
   el.classList.toggle('angry', !!angry);
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   bubble.t = 0;
@@ -598,14 +615,30 @@ function saveLayout() {
   const list = items.filter(i => !i.fixed).map(i => ({ type: i.pl.type, x: +i.pl.x.toFixed(3), z: +i.pl.z.toFixed(3), rot: i.pl.rot, opt: i.pl.opt, throwPower: i.pl.throwPower || 0, throwAt: i.pl.throwAt || 0 }));
   try { localStorage.setItem('gw-layout-' + stage.id, JSON.stringify(list)); } catch { /* 무시 */ }
 }
+// ── 색 테마 (컬러칩) ──
+let theme = THEMES[params.get('theme')] ? params.get('theme') : THEMES[save.theme] ? save.theme : DEFAULT_THEME;
+let sunsetOn = false;
+function applyTheme(name) {
+  theme = THEMES[name] ? name : DEFAULT_THEME;
+  const T = THEMES[theme], root = document.documentElement.style;
+  for (const [k, v] of Object.entries(T.ui)) root.setProperty('--' + k, v);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', T.ui.page);
+  SKY.day = { tex: skyTexture(...T.scene.sky), fog: T.scene.fog };
+  grass.material.color.set(T.scene.grass); dirt.material.color.set(T.scene.dirt);
+  hillNear.color.set(T.scene.hills[0]); hillFar.color.set(T.scene.hills[1]);
+  leafMats.forEach((m, i) => m.color.set(T.scene.leaves[i]));
+  setSunset(sunsetOn);
+}
 function setSunset(on) {
+  sunsetOn = on;
+  const T = THEMES[theme].scene;
   const sky = on ? SKY.dusk : SKY.day;
   scene.background = sky.tex; scene.fog.color.set(sky.fog);
-  sun.color.set(on ? '#ff7a3a' : '#ffe2b8'); sun.intensity = on ? 2.3 : 2.6;
-  renderer.toneMappingExposure = on ? .92 : 1.08;
+  sun.color.set(on ? '#ff7a3a' : T.sun[0]); sun.intensity = on ? 2.3 : T.sun[1];
+  renderer.toneMappingExposure = on ? .92 : T.exposure;
   sun.position.set(on ? -10 : -6, on ? 3.6 : 8, on ? 2 : 6);
-  hemi.color.set(on ? '#c98a8a' : '#fff4e0'); hemi.groundColor.set(on ? '#4a3a5e' : '#9c8a62'); hemi.intensity = on ? .5 : .75;
-  fill.color.set(on ? '#8f8cd8' : '#c9dcff');
+  hemi.color.set(on ? '#c98a8a' : T.hemi[0]); hemi.groundColor.set(on ? '#4a3a5e' : T.hemi[1]); hemi.intensity = on ? .5 : T.hemi[2];
+  fill.color.set(on ? '#8f8cd8' : T.fill);
   lamps.userData.lights.forEach(l => { l.intensity = on ? 7 : 0; });
   lamps.userData.bulbMat.emissiveIntensity = on ? 2.5 : 0;
 }
@@ -951,6 +984,7 @@ function startPlay() {
   sim.processed = 0;
   mode = 'play'; simAcc = 0; playStart = performance.now();
   reactState = { last: -9, level: 0, propSaid: new Set(), lastLine: 0 };
+  slowmo = { until: 0, used: false };
   for (const it of items) { it.overlay.visible = false; it.ring.visible = false; if (it.pin) it.pin.visible = false; }
   halmae.say('');
   audio.sfx('start'); audio.setTempo(120);
@@ -970,6 +1004,7 @@ function stopPlay(silent) {
   }
   for (const fx of effects) fx.dispose(); effects.length = 0;
   rain.visible = false;
+  slowmo = { until: 0, used: false }; setCrisis(false); endCine();
   if (halmae && stage) { halmae.stand(); layHalmae(halmae); halmae.say(''); }
   audio.setTempo(90); audio.duckBgm(false); if (!silent) audio.startBgm(90);
   if (stage) { updateMeters(); updatePlayButton(); }
@@ -1098,6 +1133,19 @@ function setGaugeFace(g) {
   const f = FACES.find(([v]) => g >= v)[1], el = $('gauge-face');
   if (el.textContent !== f) el.textContent = f;
   document.querySelector('.meters').classList.toggle('shaky', g >= 60 && g < 99.95);
+  if (mode === 'play') setCrisis(g >= 90 && g < 99.95);
+}
+// 위기 연출: 게이지가 처음 90을 넘으면 1.5초 동안 느리게 흐르고 할매 쪽으로 다가가요.
+let slowmo = { until: 0, used: false }, crisis = false;
+function setCrisis(on) {
+  $('vignette').classList.toggle('on', on);
+  if (on && !crisis && !slowmo.used && stage?.goal !== 'wake') {
+    slowmo.used = true; slowmo.until = performance.now() + 1500;
+    focusHalmae(1.35); audio.sfx('heartbeat');
+    setTimeout(() => { if (mode === 'play') endCine(); }, 1700);
+  }
+  if (!on && crisis && mode === 'play') endCine();
+  crisis = on;
 }
 
 function pick(list, n) { return list[n % list.length]; }
@@ -1119,6 +1167,7 @@ function halmaeReact(e) {
   audio.duckBgm(g >= 60);
 }
 
+let lastWakeLine = '';
 async function onEnd(e) {
   const result = { ok: e.ok, reason: e.reason };
   const stats = sim.stats();
@@ -1134,19 +1183,24 @@ async function onEnd(e) {
     const line = stage.goal === 'wake'
       ? (e.ok ? (stats.chainTypes.length >= 8 ? LINES.stage5Win8 : stats.chain >= 6 ? LINES.stage5Win6 : LINES.stage5Win) : wakeLines[0])
       : pick(wakeLines, (save.wakeCount = (save.wakeCount || 0) + 1));
-    audio.sfx('wake');
+    lastWakeLine = line;
+    audio.sfx('wake'); setCrisis(false); focusHalmae(1.9);
     setTimeout(() => audio.sfx('drum'), 1200);
     await halmae.playGag(line);
     if (stage.goal === 'wake' && e.ok) { halmae.expr('smug', .3); setTimeout(() => halmae.expr('pleased', .3), 1400); }
     msg = stage.goal === 'wake' ? (e.ok ? '할매가 저녁 드시러 일어나셨어요!' : '할매는 깼지만 뻥튀기가 안 터졌어요.\n뻥튀기를 터뜨려서 깨워야 해요.') : line.replace(/\n/g, ' ');
   } else if (e.ok) {
-    halmae.say(pick(LINES.clear, stage.id), false); halmae.expr('pleased', .4);
+    setCrisis(false); focusHalmae(1.6);
+    msg = pick(LINES.clear, stage.id);
+    halmae.say(msg, false); halmae.expr('pleased', .4);
     audio.sfx('clear');
     await wait(1600);
   } else {
+    setCrisis(false);
     audio.sfx('fail');
     await wait(e.reason === 'rain' ? 1800 : 900);
   }
+  const quote = (e.reason === 'woke' || e.reason === 'woke-without-pop' || e.ok) && msg && !/할매가 저녁|뻥튀기가 안/.test(msg) ? msg : (e.reason === 'woke' || e.reason === 'woke-without-pop') ? lastWakeLine : '';
   if (mode !== 'result') return;
   const reasonText = {
     goal: '', broken: '장독이 깨졌어요. 세게 부딪히지 않게 해 보세요.',
@@ -1154,11 +1208,16 @@ async function onEnd(e) {
     rain: '소나기가 왔는데 아직 처마 밑에 안 들어간 물건이 있어요.',
   }[e.reason];
   if (reasonText) msg = reasonText;
-  showResult(result.ok, stars, msg, signature, stats);
+  if (msg === quote) msg = '';
+  showResult(result.ok, stars, msg, signature, stats, quote, e);
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-function showResult(ok, stars, msg, signature, stats) {
+function showResult(ok, stars, msg, signature, stats, quote = '', e = {}) {
+  const q = $('result-quote');
+  q.textContent = quote; q.classList.toggle('hidden', !quote);
+  q.classList.toggle('angry', !ok || (e.reason === 'woke' && stage.goal !== 'wake'));
+  $('result-score').innerHTML = [`연쇄 ${stats.chain}`, `소품 ${stats.chainTypes.length}종`, `게이지 최고 ${Math.round(stats.maxGauge)}`, `${(sim?.t ?? 0).toFixed(1)}초`].map(t => `<span>${t}</span>`).join('');
   const best = save.stars[stage.id] || [];
   if (ok) {
     const merged = [...new Set([...best, ...stars])].sort();
@@ -1177,7 +1236,7 @@ function showResult(ok, stars, msg, signature, stats) {
   $('result-list').innerHTML = [
     ['목표를 이뤄요', 1], ['처음 풀이와 다른 연쇄로 한 번 더 성공해요', 2], [s3, 3],
   ].map(([t, n]) => `<li class="${total.includes(n) ? 'on' : ''}">${t}</li>`).join('');
-  const extra = ok ? `\n이번 연쇄: ${stats.order.map(t => PROPS[t]?.name || t).join(' → ')} (게이지 최고 ${Math.round(stats.maxGauge)})` : '';
+  const extra = ok ? `\n이번 연쇄: ${stats.order.map(t => PROPS[t]?.name || t).join(' → ')}` : '';
   $('result-msg').textContent = [msg, extra.trim()].filter(Boolean).join('\n');
   const next = $('result-next');
   next.classList.toggle('hidden', !ok);
@@ -1206,6 +1265,13 @@ function showSelect() {
     b.onclick = async () => { $('select').classList.add('hidden'); $('hud').classList.remove('hidden'); audio.unlockAudio(); await loadStage(s.id); };
     list.appendChild(b);
   }
+  const tr = $('theme-row'); tr.innerHTML = '';
+  for (const k of THEME_ORDER) {
+    const b = document.createElement('button'); b.className = 'theme-btn'; b.setAttribute('aria-pressed', k === theme);
+    b.innerHTML = `<i>${THEMES[k].chips.slice(0, 4).map(c => `<s style="background:${c}"></s>`).join('')}</i>${THEMES[k].name}`;
+    b.onclick = () => { applyTheme(k); save.theme = k; writeSave(); audio.sfx('click'); showSelect(); };
+    tr.appendChild(b);
+  }
   $('select').classList.remove('hidden');
 }
 async function chooseHalmae(variant) {
@@ -1225,8 +1291,11 @@ $('change-halmae').onclick = () => { $('select').classList.add('hidden'); $('tit
 const clock = new THREE.Timer(); let snoreT = 0;
 function frame() {
   clock.update(); const dt = Math.min(clock.getDelta(), .1);
+  if (window.__freeze) { tickCamera(dt); placeBubble(); renderer.render(scene, camera); requestAnimationFrame(frame); return; } // 시안 캡처용 정지
   if (mode === 'play' && sim) {
-    simAcc += dt * speed;
+    const slow = performance.now() < slowmo.until;
+    $('slowmo').classList.toggle('on', slow);
+    simAcc += dt * speed * (slow ? .3 : 1);
     let n = 0;
     while (simAcc >= DT && n < 8 && !sim.result) { sim.step(); simAcc -= DT; n++; }
     if (n >= 8) simAcc = 0;
@@ -1236,7 +1305,7 @@ function frame() {
   } else if (mode === 'result' && sim) {
     while (sim.processed < sim.events.length) handleEvent(sim.events[sim.processed++]);
   }
-  const adt = dt * (mode === 'play' ? speed : 1);
+  const adt = dt * (mode === 'play' ? speed * (performance.now() < slowmo.until ? .3 : 1) : 1);
   for (const it of items) it.asset.update(adt);
   house?.update?.(dt);
   snoreT += dt;
@@ -1279,6 +1348,7 @@ function syncBodies() {
 
 // ── 시작 ──
 async function boot() {
+  applyTheme(theme);
   resize();
   const bar = $('load-bar');
   try {
@@ -1313,6 +1383,6 @@ async function boot() {
     $('loading').classList.add('hidden');
     $('title').classList.remove('hidden');
   }
-  window.__game = { get sim() { return sim; }, get mode() { return mode; }, items: () => items, startPlay, stopPlay, loadStage, camera, scene };
+  window.__game = { get sim() { return sim; }, get mode() { return mode; }, items: () => items, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
 }
 boot();
