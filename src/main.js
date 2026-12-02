@@ -27,7 +27,7 @@ const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: params.has('shot') });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap; // 그림자 가장자리를 부드럽게
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 const scene = new THREE.Scene();
@@ -54,10 +54,12 @@ const hemi = new THREE.HemisphereLight(0xfff4e0, 0x9c8a62, .75);
 const sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
 sun.position.set(-6, 8, 6); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 40 });
-sun.shadow.bias = -.0004; sun.shadow.normalBias = .02;
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 34 }); // 마당에 맞춰 좁혀서 그림자가 더 또렷해요
+sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; sun.shadow.radius = 3;
 const fill = new THREE.DirectionalLight(0xc9dcff, .5); fill.position.set(6, 5, -4);
-scene.add(hemi, sun, sun.target, fill);
+// 뒤쪽 위에서 비추는 테두리 빛: 소품과 할매 윤곽을 살려 입체감을 더해요
+const rim = new THREE.DirectionalLight(0xfff0d0, .55); rim.position.set(3, 6, -9);
+scene.add(hemi, sun, sun.target, fill, rim);
 
 // ── 카메라: 끌어서 돌리기, 확대·축소, 옮기기 ──
 // yaw 0 = 마당 정면, pitch = 내려다보는 각도. 집이 시야를 가리지 않게 yaw는 ±75도로 막아요.
@@ -117,10 +119,18 @@ function resetView() { Object.assign(viewGoal, VIEW0); }
 // 연출 카메라: 할매 얼굴 쪽으로 다가갔다가, 연출이 끝나면 원래 시점으로 돌아와요.
 let viewBeforeCine = null;
 const cineV = new THREE.Vector3();
+function focusAt(p, zoom = 1.7) {
+  if (!viewBeforeCine) viewBeforeCine = { ...viewGoal };
+  cineV.copy(p);
+  focusCore(zoom);
+}
 function focusHalmae(zoom = 1.7) {
   if (!halmae) return;
   if (!viewBeforeCine) viewBeforeCine = { ...viewGoal };
   halmae.bones.head.getWorldPosition(cineV); cineV.y += .2;
+  focusCore(zoom);
+}
+function focusCore(zoom) {
   cineV.applyMatrix4(camera.matrixWorldInverse);
   const sc = camera.userData.pxScale;
   const usableH = innerHeight - hudInset.top - hudInset.bottom;
@@ -190,8 +200,48 @@ function cutBars(on, line = '', angry = false) {
   el.classList.toggle('talk', !!line);
 }
 function faceShot(from, to) { cut.shot = 'face'; cut.faceT0 = performance.now(); cut.faceFrom = from; cut.faceTo = to; const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+// 이번 판 목표 장면: ① 무엇을 → ② 어디로. 금색 고리, 초록 고리, 점선 화살표로 보여 줘요.
+function missionOf(st) {
+  const P = (x, y, z) => new THREE.Vector3(x, y, z);
+  const goalItem = t => items.find(i => i.pl.type === t && (i.pl.tag === 'goal' || i.fixed));
+  const at = it => it ? P(it.group.position.x, .6, it.group.position.z) : P(0, .6, 0);
+  const head = P(HALMAE_HEAD.x, .8, HALMAE_HEAD.z);
+  switch (st.goal) {
+    case 'basket': return [{ p: at(goalItem('mompe')), t: '몸빼를' }, { p: P(st.basket.x, .3, st.basket.z), t: '소쿠리에 넣어요' }];
+    case 'stone': return [{ p: at(goalItem('gomusin')), t: '고무신을' }, { p: P(STONE.x, .4, STONE.z), t: '댓돌 위에 올려요' }];
+    case 'broadcast': return [{ p: at(goalItem('speaker')).setY(1.6), t: `${st.broadcastAt}초 이장 방송이 나와도` }, { p: head, t: '할매가 계속 자게 해요' }];
+    case 'eave': { const m = at(goalItem('mompe')), g = at(goalItem('gomusin')); return [{ p: m.clone().lerp(g, .5), t: '몸빼와 고무신을', also: [m, g] }, { p: P((EAVE.minX + EAVE.maxX) / 2, .3, (EAVE.minZ + EAVE.maxZ) / 2), t: `${st.rainAt}초 전에 처마 밑으로` }]; }
+    case 'wake': return [{ p: at(goalItem('popper')), t: '뻥튀기를 터뜨려' }, { p: head, t: '할매를 깨워요' }];
+  }
+  return [];
+}
+const missionFx = new THREE.Group(); scene.add(missionFx);
+function missionRing(p, color) {
+  const g = new THREE.Group(); g.position.set(p.x, .04, p.z);
+  for (const [r, o] of [[.55, .9], [.75, .45]]) { const m = new THREE.Mesh(new THREE.RingGeometry(r - .06, r, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, depthWrite: false, depthTest: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.renderOrder = 6; g.add(m); }
+  g.userData.pulse = true; missionFx.add(g); return g;
+}
+function missionArrow(a, b) {
+  const mid = a.clone().lerp(b, .5); mid.y = Math.max(a.y, b.y) + Math.min(2.2, a.distanceTo(b) * .45);
+  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(a.x, .3, a.z), mid, new THREE.Vector3(b.x, .3, b.z));
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(40)), new THREE.LineDashedMaterial({ color: '#ffd23f', dashSize: .16, gapSize: .1, transparent: true, depthTest: false }));
+  line.computeLineDistances(); line.renderOrder = 7; line.material.linewidth = 2; missionFx.add(line);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(.13, .3, 12), new THREE.MeshBasicMaterial({ color: '#ffd23f', depthTest: false })); tip.renderOrder = 7;
+  const end = curve.getPoint(1), pre = curve.getPoint(.94); tip.position.copy(end); tip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(pre).normalize()); missionFx.add(tip);
+  line.userData.draw = { n: 41, t: 0 }; line.geometry.setDrawRange(0, 0); tip.visible = false; line.userData.tip = tip;
+  return line;
+}
+function clearMission() { for (const o of [...missionFx.children]) { missionFx.remove(o); o.traverse(m => { m.geometry?.dispose(); m.material?.dispose(); }); } $('cut-goal').classList.remove('on'); }
+function tickMission(dt, now) {
+  for (const o of missionFx.children) {
+    if (o.userData.pulse) { const k = 1 + Math.sin(now / 160) * .08; o.scale.set(k, 1, k); }
+    const d = o.userData.draw; if (d) { d.t = Math.min(1, d.t + dt / .6); o.geometry.setDrawRange(0, Math.floor(d.n * d.t)); o.userData.tip.visible = d.t >= 1; }
+  }
+}
+function showGoalText(step, html) { const el = $('cut-goal'); el.innerHTML = `<small>이번 목표</small><span class="g-step">${step}</span><b>${html}</b>`; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
 async function playStageIntro() {
   if (cut.on) { cut.on = false; cut.shot = 'yard'; cutBars(false); document.body.classList.remove('cutting'); }
+  clearMission();
   const tk = ++cut.token, short = cut.seen.has(stage.id);
   cut.seen.add(stage.id);
   const alive = () => tk === cut.token && mode === 'edit';
@@ -206,12 +256,23 @@ async function playStageIntro() {
   cutBars(true, line); audio.sfx('mumble');
   await cutWait(1500); if (!alive()) return finishCut(tk);
   halmae.expr('sleep', .4); cutBars(true);
-  cut.shot = 'yard'; endCine(); audio.sfx('swoosh');
-  await cutWait(800);
+  cut.shot = 'yard'; audio.sfx('swoosh');
+  const ms = missionOf(stage);
+  if (ms.length === 2) {
+    focusAt(ms[0].p, 1.9); missionRing(ms[0].p, '#ffd23f'); for (const q of ms[0].also || []) missionRing(q, '#ffd23f');
+    showGoalText('①', ms[0].t); audio.sfx('ding');
+    await cutWait(1200); if (!alive()) return finishCut(tk);
+    endCine(); { const d = ms[0].p.distanceTo(ms[1].p); focusAt(ms[0].p.clone().lerp(ms[1].p, .6), Math.max(1.1, Math.min(1.9, 3.6 / (d + .4)))); } missionRing(ms[1].p, '#34d399'); missionArrow(ms[0].p, ms[1].p);
+    showGoalText('②', `${ms[0].t} <i>→</i> ${ms[1].t}`); audio.sfx('swoosh');
+    await cutWait(1500); if (!alive()) return finishCut(tk);
+  }
+  endCine(); audio.sfx('swoosh');
+  await cutWait(900);
   finishCut(tk);
 }
 function finishCut(tk) {
   if (tk !== cut.token) return;
+  clearMission();
   const skipped = cut.skipped;
   cut.on = false; cut.shot = 'yard'; cut.wakers = [];
   cutBars(false);
@@ -236,24 +297,99 @@ function canvasTexture(w, h, draw, repeat = 1) {
   return t;
 }
 function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
-const dirtTex = canvasTexture(512, 512, (g, w, h) => {
-  g.fillStyle = '#d8c29a'; g.fillRect(0, 0, w, h);
+// 마당 흙: 큰 얼룩(밟아 다진 곳·젖은 곳) → 고운 흙알갱이 → 자갈(빛 받는 쪽은 밝게) → 잔금 → 지푸라기·낙엽
+// 같은 씨앗으로 높이 지도(bumpMap)도 그려서, 낮은 햇빛에 자갈과 잔금이 도드라져요.
+function drawDirt(g, w, h, height) {
   const r = rng(11);
-  for (let i = 0; i < 2600; i++) { const s = r() * 5 + 1; g.fillStyle = `rgba(${120 + r() * 60},${95 + r() * 50},${60 + r() * 30},${.08 + r() * .14})`; g.fillRect(r() * w, r() * h, s, s); }
-  for (let i = 0; i < 40; i++) { g.strokeStyle = 'rgba(110,85,55,.12)'; g.lineWidth = 1 + r() * 2; g.beginPath(); const x = r() * w, y = r() * h; g.moveTo(x, y); g.lineTo(x + (r() - .5) * 80, y + (r() - .5) * 20); g.stroke(); }
-}, 3);
-const grassTex = canvasTexture(256, 256, (g, w, h) => {
+  g.fillStyle = height ? '#808080' : '#d8c29a'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26; i++) { // 큰 얼룩
+    const x = r() * w, y = r() * h, rad = 50 + r() * 120, dark = r() < .5;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, height ? (dark ? 'rgba(90,90,90,.25)' : 'rgba(150,150,150,.2)') : dark ? 'rgba(150,118,78,.22)' : 'rgba(240,226,190,.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { g.save(); g.translate(ox, oy); g.fillRect(x - rad, y - rad, rad * 2, rad * 2); g.restore(); }
+  }
+  for (let i = 0; i < 9000; i++) { const sz = r() * 3 + .6, v = r(); g.fillStyle = height ? `rgba(${v > .5 ? 200 : 60},${v > .5 ? 200 : 60},${v > .5 ? 200 : 60},.25)` : `rgba(${118 + v * 70},${92 + v * 56},${58 + v * 36},${.1 + r() * .16})`; g.fillRect(r() * w, r() * h, sz, sz); }
+  for (let i = 0; i < 70; i++) { // 잔금
+    g.strokeStyle = height ? 'rgba(20,20,20,.6)' : 'rgba(110,84,54,.22)'; g.lineWidth = .8 + r() * 1.4; g.beginPath();
+    let x = r() * w, y = r() * h; g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (r() - .5) * 40; y += (r() - .5) * 18; g.lineTo(x, y); } g.stroke();
+  }
+  for (let i = 0; i < 520; i++) { // 자갈
+    const x = r() * w, y = r() * h, rx = 2 + r() * 6, ry = rx * (.55 + r() * .35), a = r() * 3, tone = 120 + r() * 70;
+    if (height) { g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, 7); g.fill(); continue; }
+    g.fillStyle = 'rgba(70,52,30,.28)'; g.beginPath(); g.ellipse(x + 1.6, y + 1.8, rx, ry, a, 0, 7); g.fill();
+    g.fillStyle = `rgb(${tone},${tone * .93},${tone * .82})`; g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,250,235,.45)'; g.beginPath(); g.ellipse(x - rx * .3, y - ry * .35, rx * .45, ry * .35, a, 0, 7); g.fill();
+  }
+  if (!height) for (let i = 0; i < 60; i++) { // 지푸라기
+    g.strokeStyle = `rgba(${200 + r() * 40},${170 + r() * 30},${90 + r() * 30},.55)`; g.lineWidth = 1.2; g.beginPath();
+    const x = r() * w, y = r() * h, a = r() * 6.28, l = 8 + r() * 14; g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+}
+const dirtTex = canvasTexture(1024, 1024, (g, w, h) => drawDirt(g, w, h, false), 2.2);
+const dirtBump = canvasTexture(1024, 1024, (g, w, h) => drawDirt(g, w, h, true), 2.2); dirtBump.colorSpace = THREE.NoColorSpace;
+const grassTex = canvasTexture(512, 512, (g, w, h) => {
   g.fillStyle = '#8fb26a'; g.fillRect(0, 0, w, h);
   const r = rng(5);
-  for (let i = 0; i < 1800; i++) { g.fillStyle = `rgba(${60 + r() * 50},${110 + r() * 60},${40 + r() * 30},.35)`; g.fillRect(r() * w, r() * h, 1.5, 3 + r() * 4); }
+  for (let i = 0; i < 16; i++) { const x = r() * w, y = r() * h, rad = 40 + r() * 90; const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, r() < .5 ? 'rgba(70,110,40,.25)' : 'rgba(190,210,120,.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
+  for (let i = 0; i < 7000; i++) { g.fillStyle = `rgba(${60 + r() * 60},${110 + r() * 70},${40 + r() * 30},.4)`; const x = r() * w, y = r() * h; g.fillRect(x, y, 1.4, 3 + r() * 5); }
+  for (let i = 0; i < 90; i++) { g.fillStyle = r() < .5 ? 'rgba(255,255,240,.8)' : 'rgba(255,214,90,.85)'; g.beginPath(); g.arc(r() * w, r() * h, 1.6, 0, 7); g.fill(); } // 들꽃
 }, 30);
 
 const world = new THREE.Group(); scene.add(world);
 const grass = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
 grass.rotation.x = -Math.PI / 2; grass.position.y = -.01; grass.receiveShadow = true; world.add(grass);
 const yardW = YARD.maxX - YARD.minX + 1.2, yardD = YARD.maxZ - EAVE.minZ + .8;
-const dirt = new THREE.Mesh(new THREE.PlaneGeometry(yardW, yardD), new THREE.MeshStandardMaterial({ map: dirtTex, roughness: .95 }));
+const dirt = new THREE.Mesh(new THREE.PlaneGeometry(yardW, yardD), new THREE.MeshStandardMaterial({ map: dirtTex, bumpMap: dirtBump, bumpScale: 2.2, roughness: .95 }));
 dirt.rotation.x = -Math.PI / 2; dirt.position.set(0, 0, (YARD.maxZ + .4 + EAVE.minZ - .4) / 2); dirt.receiveShadow = true; world.add(dirt);
+
+// ── 바닥 디테일: 접촉 그늘(가짜 AO), 다져진 길, 가장자리 풀숲, 잔돌, 낙엽 ──
+const blobTex = canvasTexture(128, 128, (g, w) => { const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(.55, 'rgba(0,0,0,.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); });
+blobTex.wrapS = blobTex.wrapT = THREE.ClampToEdgeWrapping; blobTex.repeat.set(1, 1);
+const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, color: '#3a2a14', transparent: true, depthWrite: false, opacity: .55 });
+function blob(x, z, sx, sz, o = .55, parent = world) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), o === .55 ? blobMat : blobMat.clone()); if (o !== .55) m.material.opacity = o;
+  m.rotation.x = -Math.PI / 2; m.position.set(x, .006, z); m.scale.set(sx, sz, 1); m.renderOrder = 1; parent.add(m); return m;
+}
+const ground = new THREE.Group(); world.add(ground);
+{
+  blob(PYEONGSANG.x, PYEONGSANG.z, PYEONGSANG.hx * 2 + .9, PYEONGSANG.hz * 2 + .8, .6, ground); // 평상 밑 그늘
+  blob(STONE.x, STONE.z, STONE.hx * 2 + .5, STONE.hz * 2 + .5, .45, ground);
+  blob(0, EAVE.minZ + .1, 9.5, 1.1, .5, ground); // 집 앞 처마 그늘
+  // 대문에서 댓돌까지 밟아 다진 길 (밝은 흙)
+  const pathTex = canvasTexture(64, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(250,240,215,0)'); gr.addColorStop(.5, 'rgba(250,240,215,.38)'); gr.addColorStop(1, 'rgba(250,240,215,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  pathTex.repeat.set(1, 1);
+  const pa = new THREE.Vector3(0, 0, YARD.maxZ + .9), pb = new THREE.Vector3(STONE.x, 0, STONE.z + .4);
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(1.3, pa.distanceTo(pb)), new THREE.MeshBasicMaterial({ map: pathTex, transparent: true, depthWrite: false }));
+  path.rotation.x = -Math.PI / 2; path.rotation.z = Math.atan2(pb.x - pa.x, pb.z - pa.z) + Math.PI; path.position.set((pa.x + pb.x) / 2, .005, (pa.z + pb.z) / 2); path.renderOrder = 1; ground.add(path);
+  // 가장자리 풀숲: 흙 가장자리와 담 밑을 따라 풀 포기를 심어요
+  const r = rng(77), tuft = [], pebble = [], leaf = [];
+  const edge = () => { const side = Math.floor(r() * 3), t = r(); // 0 왼쪽, 1 오른쪽, 2 앞쪽
+    if (side === 0) return [YARD.minX - .2 - r() * .5, EAVE.minZ + t * (YARD.maxZ - EAVE.minZ + .6)];
+    if (side === 1) return [YARD.maxX + .2 + r() * .5, EAVE.minZ + t * (YARD.maxZ - EAVE.minZ + .6)];
+    const x = YARD.minX + t * (YARD.maxX - YARD.minX); return Math.abs(x) < 1.3 ? null : [x, YARD.maxZ + .35 + r() * .45]; };
+  for (let i = 0; i < 170; i++) { const p = edge(); if (p) tuft.push(p); }
+  for (let i = 0; i < 22; i++) tuft.push([YARD.minX + r() * (YARD.maxX - YARD.minX), YARD.minZ + r() * (YARD.maxZ - YARD.minZ)].map((v, k) => v * (k ? 1 : 1)));
+  for (let i = 0; i < 140; i++) { const p = edge(); if (p) pebble.push(p); }
+  for (let i = 0; i < 40; i++) pebble.push([YARD.minX + r() * (YARD.maxX - YARD.minX), EAVE.minZ + r() * (YARD.maxZ - EAVE.minZ)]);
+  const bladeGeo = new THREE.ConeGeometry(.035, .32, 4); bladeGeo.translate(0, .16, 0);
+  const bladeMat = new THREE.MeshStandardMaterial({ color: '#6f9a46', roughness: .9, flatShading: true });
+  const blades = new THREE.InstancedMesh(bladeGeo, bladeMat, tuft.length * 5); const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), P = new THREE.Vector3(), C = new THREE.Color();
+  let n = 0;
+  for (const [x, z] of tuft) for (let k = 0; k < 5; k++) {
+    E.set((r() - .5) * .7, r() * 6.28, (r() - .5) * .7); Q.setFromEuler(E); const h = .6 + r() * .9; S.set(1, h, 1); P.set(x + (r() - .5) * .18, 0, z + (r() - .5) * .18);
+    blades.setMatrixAt(n, M.compose(P, Q, S)); blades.setColorAt(n, C.setHSL(.22 + r() * .06, .45, .32 + r() * .14)); n++;
+  }
+  blades.castShadow = true; blades.receiveShadow = true; ground.add(blades);
+  const pebGeo = new THREE.DodecahedronGeometry(.06, 0);
+  const pebs = new THREE.InstancedMesh(pebGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .9, flatShading: true }), pebble.length);
+  pebble.forEach(([x, z], i) => { E.set(r() * 3, r() * 3, r() * 3); Q.setFromEuler(E); const k = .5 + r() * 1.3; S.set(k, k * .55, k * (.7 + r() * .4)); P.set(x, .01, z); pebs.setMatrixAt(i, M.compose(P, Q, S)); pebs.setColorAt(i, C.setHSL(.08, .08 + r() * .08, .5 + r() * .2)); });
+  pebs.receiveShadow = true; pebs.castShadow = true; ground.add(pebs);
+  // 낙엽 몇 장 (감나무 잎 색)
+  const leafGeo = new THREE.PlaneGeometry(.12, .07); leafGeo.rotateX(-Math.PI / 2);
+  const leaves = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .8, side: THREE.DoubleSide }), 60);
+  for (let i = 0; i < 60; i++) { E.set((r() - .5) * .3, r() * 6.28, (r() - .5) * .3); Q.setFromEuler(E); S.set(1, 1, 1); P.set(YARD.minX + r() * (YARD.maxX - YARD.minX), .012, EAVE.minZ + r() * (YARD.maxZ - EAVE.minZ)); leaves.setMatrixAt(i, M.compose(P, Q, S)); leaves.setColorAt(i, C.set(['#c9772f', '#b5562a', '#d9a441', '#8a6a2a'][i % 4])); }
+  leaves.receiveShadow = true; ground.add(leaves);
+}
 
 // 놓을 수 있는 자리: 옅은 점선
 function dashedRect(minX, maxX, minZ, maxZ, color, y = .012) {
@@ -635,7 +771,11 @@ function overlayFor(type, pl) {
   const add = (geo, color, opacity = .2) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.y = .02; m.renderOrder = 2; g.add(m); return m; };
   const R = TUNE.windRange, half = Math.acos(TUNE.windCos);
   switch (type) {
-    case 'fan': { const s = add(new THREE.CircleGeometry(R, 24, -Math.PI / 2 - half, half * 2), '#38bdf8', .22); s.rotation.z = 0; break; }
+    case 'fan': {
+      if (pl && pl.opt === 'swing') { add(new THREE.CircleGeometry(R, 40, -Math.PI / 2 - half - Math.PI / 4, (half + Math.PI / 4) * 2), '#38bdf8', .13); add(new THREE.CircleGeometry(R, 24, -Math.PI / 2 - half, half * 2), '#38bdf8', .14); }
+      else add(new THREE.CircleGeometry(R, 24, -Math.PI / 2 - half, half * 2), '#38bdf8', .22);
+      break;
+    }
     case 'speaker': add(new THREE.RingGeometry(TUNE.waveRadius - .04, TUNE.waveRadius, 64), '#f97316', .5); break;
     case 'popper': { const [lx, lz] = [.05, .1]; const r = add(new THREE.RingGeometry(TUNE.blastRadius - .04, TUNE.blastRadius, 64), '#ef4444', .5); r.position.set(lx, .02, lz); break; }
     case 'gomusin': { const a = add(new THREE.PlaneGeometry(.12, TUNE.hopForward * .9), '#a855f7', .45); a.position.set(0, .02, TUNE.hopForward * .45 + .2); const tip = add(new THREE.CircleGeometry(.16, 3), '#a855f7', .55); tip.rotation.z = Math.PI / 2; tip.position.set(0, .02, TUNE.hopForward + .2); break; }
@@ -673,6 +813,7 @@ async function makeItem(pl, fixed) {
   ringGeo.dispose();
   it.ring.visible = false; group.add(it.ring);
   it.overlay = overlayFor(pl.type, pl); group.add(it.overlay);
+  { const rr = Math.max(...fp.map(([lx, lz, r]) => Math.hypot(lx, lz) + r)); it.blob = blob(0, 0, rr * 2.3, rr * 2.3, .5); it.blobR = rr; } // 소품 밑 접촉 그늘
   if (def.throwable && !fixed) { it.arc = new THREE.Group(); it.overlay.add(it.arc); updateArc(it); }
   // 고르기 쉬운 투명 상자
   const box = new THREE.Box3().setFromObject(inner);
@@ -712,6 +853,7 @@ function applyPose(it) {
 }
 function removeItem(it) {
   scene.remove(it.group);
+  if (it.blob) { world.remove(it.blob); it.blob.material.dispose(); it.blob.geometry.dispose(); }
   if (it.flyer) scene.remove(it.flyer);
   it.asset.dispose?.();
   items = items.filter(x => x !== it);
@@ -766,7 +908,7 @@ async function loadStage(id) {
   mode = 'edit';
   renderHud();
   playStageIntro();
-  audio.startBgm(90); audio.setTempo(90); audio.duckBgm(false);
+  audio.startBgm(90); audio.setTempo(90); audio.duckBgm(false); audio.setAmbience(stage.sunset ? 'dusk' : 'day');
 }
 function saveLayout() {
   const list = items.filter(i => !i.fixed).map(i => ({ type: i.pl.type, x: +i.pl.x.toFixed(3), z: +i.pl.z.toFixed(3), rot: i.pl.rot, opt: i.pl.opt, throwPower: i.pl.throwPower || 0, throwAt: i.pl.throwAt || 0 }));
@@ -932,6 +1074,7 @@ $('opt-toggle').onclick = () => {
   if (!selected) return;
   const opts = selected.def.options, cur = selected.pl.opt || opts[0][0];
   selected.pl.opt = opts[(opts.findIndex(o => o[0] === cur) + 1) % opts.length][0];
+  if (selected.pl.type === 'fan') { const vis = selected.overlay.visible; selected.overlay.parent.remove(selected.overlay); selected.overlay = overlayFor('fan', selected.pl); selected.overlay.visible = vis; selected.group.add(selected.overlay); }
   selectItem(selected); audio.sfx('click'); saveLayout();
 };
 
@@ -1161,11 +1304,11 @@ function stopPlay(silent) {
     if (it.pl.type === 'fan') it.asset.idleEnabled = false;
     if (it.pl.type === 'mompe') it.asset.idleEnabled = true;
   }
-  for (const fx of effects) fx.dispose(); effects.length = 0;
+  for (const fx of effects) fx.dispose(); effects.length = 0; clearJiggles(); hitStopUntil = 0;
   rain.visible = false;
   slowmo = { until: 0, used: false }; setCrisis(false); endCine(); setPip(false);
   if (halmae && stage) { halmae.stand(); layHalmae(halmae); halmae.say(''); }
-  audio.setTempo(90); audio.duckBgm(false); if (!silent) audio.startBgm(90);
+  audio.setTempo(90); audio.duckBgm(false); if (!silent) { audio.startBgm(90); if (stage) audio.setAmbience(stage.sunset ? 'dusk' : 'day'); }
   if (stage) { updateMeters(); updatePlayButton(); }
 }
 
@@ -1191,6 +1334,41 @@ function makeFlyer(it) {
 
 // ── 효과 (물결, 연기, 숫자) ──
 const effects = [];
+// ── 보이는 물리(손맛): 부딪히고 뛰고 내려앉을 때 통통 찌그러지고 흔들려요. 그림만 바뀌고 판정에는 영향이 없어요. ──
+const jiggles = new Map();
+function kick(it, squash = 0, wobble = 0) {
+  if (!it) return;
+  const j = jiggles.get(it) || { s: 0, vs: 0, r: 0, vr: 0 };
+  j.vs += squash; j.vr += wobble * (j.r >= 0 ? 1 : -1); jiggles.set(it, j);
+}
+function tickJiggles(dt) {
+  for (const [it, j] of jiggles) {
+    const h = Math.min(dt, 1 / 30);
+    j.vs += (-220 * j.s - 10 * j.vs) * h; j.s += j.vs * h;
+    j.vr += (-140 * j.r - 6 * j.vr) * h; j.r += j.vr * h;
+    const root = it.asset.root, s = Math.max(-.35, Math.min(.35, j.s));
+    root.scale.set(1 + s * .55, 1 - s, 1 + s * .55); root.rotation.z = j.r * .3;
+    if (Math.abs(j.s) + Math.abs(j.vs) + Math.abs(j.r) + Math.abs(j.vr) < 2e-3) { root.scale.set(1, 1, 1); root.rotation.z = 0; jiggles.delete(it); }
+  }
+}
+function clearJiggles() { for (const [it] of jiggles) { it.asset.root.scale.set(1, 1, 1); it.asset.root.rotation.z = 0; } jiggles.clear(); }
+// 큰 충격 순간 아주 짧게 멈춰서(히트 스톱) 힘이 느껴지게 해요.
+let hitStopUntil = 0;
+function hitStop(ms) { hitStopUntil = Math.max(hitStopUntil, performance.now() + ms); }
+// 던진 물건 뒤로 남는 꼬리
+function trail(it, color = '#fff6d8', life = .9) {
+  const dots = [], g = new THREE.Group(); scene.add(g);
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .7, depthWrite: false });
+  const geo = new THREE.SphereGeometry(.05, 8, 6);
+  let acc = 0;
+  const fx = { t: 0, update(dt) {
+    this.t += dt; acc += dt;
+    if (this.t < life && acc > .03) { acc = 0; const m = new THREE.Mesh(geo, mat.clone()); m.position.copy(it.group.position); m.position.y += .15; g.add(m); dots.push([m, 0]); }
+    for (const d of dots) { d[1] += dt; d[0].material.opacity = Math.max(0, .6 * (1 - d[1] / .45)); d[0].scale.setScalar(Math.max(.01, 1 - d[1] / .45)); }
+    return this.t < life + .5;
+  }, dispose() { scene.remove(g); for (const [m] of dots) m.material.dispose(); geo.dispose(); mat.dispose(); } };
+  effects.push(fx);
+}
 function ripple(x, z, r, color = '#f97316', life = .9, y = .03) {
   const m = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
   m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.renderOrder = 3; scene.add(m);
@@ -1229,30 +1407,33 @@ function handleEvent(e) {
       const c = it ? it.group.position : new THREE.Vector3();
       floatText(`연쇄 ${e.chain}!`, c.x, 1.6, c.z, '#c2410c');
       showCombo(e.chain, it ? it.def.name : '');
-      audio.sfx('chain', e.chain);
+      audio.sfx('chain', e.chain); if (it) kick(it, 1.2, 1.5);
       break;
     }
-    case 'fan': it.asset.idleEnabled = true; it.asset.playGag(); audio.sfx('fan'); break;
-    case 'release': it.flyer = makeFlyer(it); it.asset.idleEnabled = false; audio.sfx('release'); break;
-    case 'cover': { const tgt = e.target === 'halmae' ? null : itemById(e.targetId); const p = tgt ? tgt.group.position : new THREE.Vector3(HALMAE_HEAD.x, 0, HALMAE_HEAD.z); floatText(e.target === 'halmae' ? '할매 얼굴에 덮음!' : '덮음! 소리 절반', p.x, 1.2, p.z, '#2f6b4f'); audio.sfx('cover'); break; }
-    case 'hop': audio.sfx('hop'); break;
-    case 'throw': { audio.sfx('throw'); const c = it.group.position; floatText('휙!', c.x, .9, c.z, '#c2410c'); break; }
-    case 'clang': { audio.sfx('clang'); const c = it.group.position; floatText('깡!', c.x, 1.0, c.z, '#475569'); ripple(c.x, c.z, 1.2, '#94a3b8', .5); break; }
+    case 'fan': it.asset.idleEnabled = true; it.asset.playGag(); audio.sfx('fan', it.group.position); kick(it, .8, 1.2); break;
+    case 'release': it.flyer = makeFlyer(it); it.asset.idleEnabled = false; audio.sfx('release', it.group.position); break;
+    case 'cover': { const tgt = e.target === 'halmae' ? null : itemById(e.targetId); const p = tgt ? tgt.group.position : new THREE.Vector3(HALMAE_HEAD.x, 0, HALMAE_HEAD.z); floatText(e.target === 'halmae' ? '할매 얼굴에 덮음!' : e.by === 'darai' ? '다라이 속: 소리 0' : '덮음! 소리 절반', p.x, 1.2, p.z, '#2f6b4f'); audio.sfx('cover'); break; }
+    case 'hop': audio.sfx('hop', it?.group.position); kick(it, -3.2, 0); if (it) puff(it.group.position.x, .05, it.group.position.z, '#e2d2ae', 6, .7, .5); break;
+    case 'overturn': { audio.sfx('thud'); floatText('엎어짐! 쉿', e.x, 1.1, e.z, '#2f6b4f'); ripple(e.x, e.z, .9, '#22c55e', .6); puff(e.x, .1, e.z, '#d8c29a', 14, 1.2, .9); break; }
+    case 'throw': { audio.sfx('throw', it.group.position); kick(it, -2.5, 0); trail(it); const c = it.group.position; floatText('휙!', c.x, .9, c.z, '#c2410c'); break; }
+    case 'clang': { audio.sfx('clang', it.group.position); kick(it, 2, 5); hitStop(60); const c = it.group.position; floatText('깡!', c.x, 1.0, c.z, '#475569'); ripple(c.x, c.z, 1.2, '#94a3b8', .5); break; }
     case 'shatter': {
-      audio.sfx('shatter'); floatText('쨍그랑!', e.x, 1.1, e.z, '#b45309');
+      audio.sfx('shatter', it?.group.position); hitStop(110); floatText('쨍그랑!', e.x, 1.1, e.z, '#b45309');
       puff(e.x, .2, e.z, '#e6c25a', 22, 2.2, 1.3); ripple(e.x, e.z, 1.8, '#f59e0b', .6);
       it.group.visible = false; shakeScreen(.25);
       break;
     }
-    case 'land': audio.sfx('land'); break;
-    case 'thud': audio.sfx('thud'); puff(it.group.position.x, .1, it.group.position.z, '#d8c29a', 8, .9, .8); break;
-    case 'rattle': it.asset.playGag(); audio.sfx('rattle'); break;
-    case 'break': shakeScreen(.4); audio.sfx('break'); puff(it.pl.x, .5, it.pl.z, '#7a4a2a', 26, 2.4, 1.6); it.asset.root.visible = false; halmae.say(LINES.broken, true); break;
-    case 'broadcast': it.asset.playGag(); audio.sfx('broadcast'); break;
+    case 'land': audio.sfx('land', it?.group.position); kick(it, 3.2, 1); if (it) puff(it.group.position.x, .05, it.group.position.z, '#d8c29a', 8, .9, .6); break;
+    case 'thud': audio.sfx('thud', it.group.position); kick(it, 2.2, 3); puff(it.group.position.x, .1, it.group.position.z, '#d8c29a', 8, .9, .8); break;
+    case 'rattle': it.asset.playGag(); audio.sfx('rattle', it.group.position); kick(it, .6, 3.5); break;
+    case 'break': shakeScreen(.4); hitStop(140); audio.sfx('break', it.group.position); puff(it.pl.x, .5, it.pl.z, '#7a4a2a', 26, 2.4, 1.6); it.asset.root.visible = false; halmae.say(LINES.broken, true); break;
+    case 'broadcast': it.asset.playGag(); audio.sfx('broadcast', it.group.position); kick(it, 1, 2); break;
     case 'wave': ripple(e.x, e.z, e.r, '#f97316', 1.1); audio.sfx('wave'); break;
-    case 'steam': it.asset.playGag(); audio.sfx('steam'); break;
+    case 'steam': it.asset.playGag(); audio.sfx('steam', it.group.position); kick(it, -1.5, 0); break;
     case 'pop': {
-      it.asset.playGag(); audio.sfx('pop'); shakeScreen(.6);
+      it.asset.playGag(); audio.sfx('pop', it.group.position); shakeScreen(.6); hitStop(160); kick(it, 4, 0);
+      for (const o of items) if (o !== it && o.group.position.distanceTo(it.group.position) < TUNE.blastRadius + .5) kick(o, 2, 4);
+      { const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
       ripple(e.x, e.z, TUNE.blastRadius, '#ef4444', .7);
       puff(e.x, .8, e.z, '#fff7dc', 60, 4, 1.8);
       break;
@@ -1299,6 +1480,7 @@ function setGaugeFace(g) {
 let slowmo = { until: 0, used: false }, crisis = false;
 function setCrisis(on) {
   $('vignette').classList.toggle('on', on);
+  if (on !== crisis) audio.duckAmbience(on);
   if (on && !crisis && !slowmo.used && stage?.goal !== 'wake') {
     slowmo.used = true; slowmo.until = performance.now() + 1500;
     focusHalmae(1.35); audio.sfx('heartbeat');
@@ -1344,7 +1526,7 @@ async function onEnd(e) {
       ? (e.ok ? (stats.chainTypes.length >= 8 ? LINES.stage5Win8 : stats.chain >= 6 ? LINES.stage5Win6 : LINES.stage5Win) : wakeLines[0])
       : pick(wakeLines, (save.wakeCount = (save.wakeCount || 0) + 1));
     lastWakeLine = line;
-    audio.sfx('wake'); setCrisis(false); updatePip(100);
+    audio.sfx('wake'); setCrisis(false); updatePip(100); audio.setAmbience(null);
     // 과감한 깸 연출: 검은 띠 + 번쩍 + 얼굴 클로즈업(깜짝) → 마당으로 빠져서 벌떡 일어나는 개그
     const tk = ++cut.token; cut.on = true; cut.skipped = false;
     document.body.classList.add('cutting'); $('cut').classList.remove('hidden'); cutBars(true, '', true);
@@ -1418,19 +1600,38 @@ $('result-next').onclick = async () => {
 };
 
 // ── 화면 전환 ──
+// 스테이지 카드마다 목표 아이콘과 한 줄 목표를 붙여요.
+const STAGE_LOOK = {
+  basket: { icon: '🧺', goal: '몸빼 → 소쿠리' },
+  stone: { icon: '👟', goal: '고무신 → 댓돌' },
+  broadcast: { icon: '📢', goal: '방송 끝까지 잠 지키기' },
+  eave: { icon: '🌧️', goal: '빨래·고무신 → 처마 밑' },
+  wake: { icon: '💥', goal: '뻥튀기로 할매 깨우기' },
+};
 function showSelect() {
   mode = 'idle';
   $('hud').classList.add('hidden'); $('title').classList.add('hidden'); $('result').classList.add('hidden');
   const list = $('stage-list'); list.innerHTML = '';
+  let total = 0;
   for (const s of STAGES) {
-    const b = document.createElement('button'); b.className = 'stage-btn';
+    const b = document.createElement('button');
     const got = save.stars[s.id] || [];
+    total += got.length;
     const locked = s.id > save.open;
+    const fresh = !locked && got.length === 0;
+    const g = STAGE_LOOK[s.goal] || STAGE_LOOK.basket;
+    b.className = `stage-btn st-${s.id}${locked ? ' locked' : ''}${fresh ? ' fresh' : ''}${got.length === 3 ? ' perfect' : ''}`;
+    b.style.setProperty('--i', s.id - 1);
     b.disabled = locked;
-    b.innerHTML = `<b>${s.id}. ${s.name}</b><small>${locked ? '앞 판을 깨면 열려요' : s.brief}</small><span class="s">${[1, 2, 3].map(n => got.includes(n) ? '★' : '☆').join('')}</span>`;
-    b.onclick = async () => { $('select').classList.add('hidden'); $('hud').classList.remove('hidden'); audio.unlockAudio(); await loadStage(s.id); };
+    b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon">${locked ? '🔒' : g.icon}</i>${s.sunset ? '<i class="st-sun"></i>' : ''}${s.rainAt ? '<i class="st-rain"></i>' : ''}</span>`
+      + `<span class="st-num">${s.id}</span>${fresh ? '<span class="st-new">도전!</span>' : ''}`
+      + `<span class="st-body"><b>${s.name}</b><em class="st-goal">${locked ? '앞 판을 깨면 열려요' : g.goal}</em><small>${locked ? '' : s.brief}</small></span>`
+      + `<span class="s">${[1, 2, 3].map(n => `<i class="${got.includes(n) ? 'on' : ''}">★</i>`).join('')}</span>`;
+    b.onmouseenter = () => { if (!locked) audio.sfx('tick'); };
+    b.onclick = async () => { audio.sfx('click'); $('select').classList.add('hidden'); $('hud').classList.remove('hidden'); audio.unlockAudio(); await loadStage(s.id); };
     list.appendChild(b);
   }
+  $('star-total').innerHTML = `<i>★</i> ${total} <small>/ ${STAGES.length * 3}</small>`;
   const tr = $('theme-row'); tr.innerHTML = '';
   for (const k of THEME_ORDER) {
     const b = document.createElement('button'); b.className = 'theme-btn'; b.setAttribute('aria-pressed', k === theme);
@@ -1492,7 +1693,7 @@ function frame() {
   if (mode === 'play' && sim) {
     const slow = performance.now() < slowmo.until;
     $('slowmo').classList.toggle('on', slow);
-    simAcc += dt * speed * (slow ? .3 : 1);
+    simAcc += performance.now() < hitStopUntil ? 0 : dt * speed * (slow ? .3 : 1);
     let n = 0;
     while (simAcc >= DT && n < 8 && !sim.result) { sim.step(); simAcc -= DT; n++; }
     if (n >= 8) simAcc = 0;
@@ -1504,6 +1705,13 @@ function frame() {
   }
   const adt = dt * (mode === 'play' ? speed * (performance.now() < slowmo.until ? .3 : 1) : 1);
   for (const it of items) it.asset.update(adt);
+  tickJiggles(dt);
+  for (const it of items) if (it.blob) { const p = it.group.position, k = Math.max(.25, 1 - p.y * .5); it.blob.position.set(p.x, .007, p.z); it.blob.scale.set(it.blobR * 2.3 * (2 - k), it.blobR * 2.3 * (2 - k), 1); it.blob.material.opacity = .5 * k; it.blob.visible = it.group.visible; }
+  if (missionFx.children.length) tickMission(dt, performance.now());
+  if (sim && (mode === 'play' || mode === 'result')) for (const e of sim.ents) { // 선풍기 머리는 실제 바람 방향을 따라가요
+    if (e.type !== 'fan') continue; const head = items[e.id]?.asset.parts?.head;
+    if (head) head.rotation.y = e.mode === 'swing' && e.on ? e.swing * Math.PI / 4 : 0;
+  }
   house?.update?.(dt);
   snoreT += dt;
   if (snoreT > 3.6 && halmae && (mode === 'edit' || mode === 'play') && (!sim || sim.gauge < 30)) { snoreT = 0; audio.sfx('snore'); }
@@ -1530,7 +1738,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 const Y_OFFSET = { gomusin: .1, darai: .16, fan: 0, cooker: 0, dosirak: .09, bowl: .1 };
-const TUMBLE = new Set(['dosirak', 'bowl', 'gomusin']); // 던지면 굴러가는 작은 물건은 회전도 따라가요
+const TUMBLE = new Set(['dosirak', 'bowl', 'gomusin', 'darai']); // 던지면 굴러가는 작은 물건은 회전도 따라가요
 const offV = new THREE.Vector3();
 function syncBodies() {
   for (const e of sim.ents) {

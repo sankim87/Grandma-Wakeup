@@ -2,7 +2,8 @@
 // 1) 배경음악: 녹음 파일 없이 Web Audio로 직접 합성하는 레트로 트로트풍 반주곡 (쿵짝 리듬 + 베이스 + 전자 오르간).
 // 2) 효과음: San이 녹음한 파일을 sfx/manifest.json에 적으면 그 파일을 쓰고, 없으면 임시 합성음을 써요.
 
-let ctx = null, master, bgmGain, sfxGain, noiseBuf;
+let ctx = null, master, bgmGain, sfxGain, sfxBus, verb, verbSend, ambGain, noiseBuf;
+let out = null, pitchMul = 1; // 효과음 한 번을 낼 때의 출력(왼·오 위치, 잔향)과 음높이 흔들림
 const files = {};
 let muted = false;
 try { muted = localStorage.getItem('gw-muted') === '1'; } catch { /* 저장소를 못 써도 괜찮아요 */ }
@@ -15,11 +16,25 @@ export async function unlockAudio() {
   ctx = new AC();
   master = ctx.createGain(); master.gain.value = muted ? 0 : .8; master.connect(ctx.destination);
   bgmGain = ctx.createGain(); bgmGain.gain.value = .42; bgmGain.connect(master);
-  sfxGain = ctx.createGain(); sfxGain.gain.value = .9; sfxGain.connect(master);
+  // 효과음 버스: 압축기로 큰 소리를 다듬고, 마당 잔향(짧은 리버브)을 살짝 섞어요.
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = .004; comp.release.value = .18;
+  comp.connect(master);
+  sfxGain = ctx.createGain(); sfxGain.gain.value = .9; sfxGain.connect(comp);
+  verb = ctx.createConvolver(); verb.buffer = makeImpulse(1.1, 2.6);
+  verbSend = ctx.createGain(); verbSend.gain.value = .22; verbSend.connect(verb); verb.connect(comp);
+  sfxBus = sfxGain;
+  ambGain = ctx.createGain(); ambGain.gain.value = 0; ambGain.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   let s = 7; for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = s / 1073741823.5 - 1; }
   loadManifest();
+  if (pendingAmb) setAmbience(pendingAmb);
+}
+// 마당 잔향용 임펄스: 지수로 줄어드는 잡음 (왼·오 조금 다르게)
+function makeImpulse(sec, decay) {
+  const n = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let r = 11 + c * 7; for (let i = 0; i < n; i++) { r = (r * 16807) % 2147483647; d[i] = (r / 1073741823.5 - 1) * Math.pow(1 - i / n, decay) * (i < ctx.sampleRate * .012 ? .2 : 1); } }
+  return b;
 }
 export function setMuted(m) {
   muted = m;
@@ -50,6 +65,7 @@ function env(g, t, a, peak, dec, sus = 0) {
 }
 function tone(dest, t, { freq, type = 'sine', dur = .2, vol = .3, attack = .005, slide = 0, slideTime = .1 }) {
   const o = ctx.createOscillator(), g = ctx.createGain();
+  freq *= pitchMul;
   o.type = type; o.frequency.setValueAtTime(freq, t);
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t + slideTime);
   env(g, t, attack, vol, dur);
@@ -57,6 +73,7 @@ function tone(dest, t, { freq, type = 'sine', dur = .2, vol = .3, attack = .005,
 }
 function noise(dest, t, { dur = .15, vol = .3, type = 'bandpass', freq = 1500, q = 1, attack = .003, sweep = 0 }) {
   const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  freq *= pitchMul;
   s.buffer = noiseBuf; f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
   if (sweep) f.frequency.exponentialRampToValueAtTime(freq * sweep, t + dur);
   env(g, t, attack, vol, dur);
@@ -65,56 +82,102 @@ function noise(dest, t, { dur = .15, vol = .3, type = 'bandpass', freq = 1500, q
 
 // ── 효과음 ──
 const SYNTH = {
-  click: t => tone(sfxGain, t, { freq: 900, type: 'square', dur: .04, vol: .08 }),
-  place: t => { noise(sfxGain, t, { dur: .08, vol: .25, freq: 400, q: .8 }); tone(sfxGain, t, { freq: 160, dur: .1, vol: .2, slide: .6 }); },
-  rotate: t => tone(sfxGain, t, { freq: 620, type: 'triangle', dur: .06, vol: .12, slide: 1.3, slideTime: .05 }),
-  remove: t => tone(sfxGain, t, { freq: 500, type: 'triangle', dur: .12, vol: .14, slide: .5 }),
-  start: t => { [0, .08, .16].forEach((d, i) => tone(sfxGain, t + d, { freq: mtof(72 + i * 4), type: 'square', dur: .08, vol: .08 })); },
-  rewind: t => tone(sfxGain, t, { freq: 900, type: 'sawtooth', dur: .25, vol: .07, slide: .3, slideTime: .25 }),
-  chain: (t, n = 1) => tone(sfxGain, t, { freq: mtof(72 + Math.min(n, 10) * 2), type: 'square', dur: .09, vol: .07 }),
-  fan: t => { tone(sfxGain, t, { freq: 90, type: 'sawtooth', dur: .6, vol: .05, slide: 1.8, slideTime: .5 }); noise(sfxGain, t, { dur: 1.2, vol: .12, type: 'lowpass', freq: 700, attack: .3 }); },
-  release: t => noise(sfxGain, t, { dur: .35, vol: .3, freq: 1800, q: .6, sweep: .4 }),
-  cover: t => noise(sfxGain, t, { dur: .2, vol: .25, type: 'lowpass', freq: 900 }),
-  hop: t => tone(sfxGain, t, { freq: 300, type: 'sine', dur: .12, vol: .25, slide: 2.4, slideTime: .1 }),
-  land: t => noise(sfxGain, t, { dur: .06, vol: .3, freq: 600, q: 1.5 }),
-  thud: t => { tone(sfxGain, t, { freq: 120, dur: .18, vol: .35, slide: .6 }); noise(sfxGain, t, { dur: .1, vol: .2, freq: 300 }); },
-  rattle: t => { for (let i = 0; i < 4; i++) tone(sfxGain, t + i * .07, { freq: 700 + i * 90, type: 'square', dur: .04, vol: .06 }); },
-  break: t => { noise(sfxGain, t, { dur: .5, vol: .5, freq: 2500, q: .5, sweep: .3 }); tone(sfxGain, t, { freq: 200, dur: .3, vol: .3, slide: .4 }); },
-  broadcast: t => { [76, 72, 67, 72].forEach((m, i) => tone(sfxGain, t + i * .22, { freq: mtof(m), type: 'triangle', dur: .3, vol: .16 })); },
-  wave: t => { tone(sfxGain, t, { freq: 340, type: 'sawtooth', dur: .5, vol: .06, slide: 1.02 }); noise(sfxGain, t, { dur: .5, vol: .08, freq: 1200, q: 3 }); },
-  steam: t => noise(sfxGain, t, { dur: 1.6, vol: .3, type: 'highpass', freq: 2500, attack: .05 }),
-  pop: t => { noise(sfxGain, t, { dur: .9, vol: .9, type: 'lowpass', freq: 3000, sweep: .1, attack: .001 }); tone(sfxGain, t, { freq: 90, dur: .5, vol: .8, slide: .4 }); },
-  snore: t => { noise(sfxGain, t, { dur: .7, vol: .08, type: 'lowpass', freq: 220, attack: .3 }); },
-  stir: t => tone(sfxGain, t, { freq: 220, type: 'triangle', dur: .3, vol: .12, slide: 1.3, slideTime: .3 }),
-  oing: t => { tone(sfxGain, t, { freq: 330, type: 'square', dur: .12, vol: .1, slide: 1.6, slideTime: .1 }); tone(sfxGain, t + .14, { freq: 520, type: 'square', dur: .18, vol: .1, slide: 1.4, slideTime: .15 }); },
-  wake: t => { tone(sfxGain, t, { freq: 400, type: 'square', dur: .25, vol: .14, slide: 3, slideTime: .2 }); noise(sfxGain, t + .35, { dur: .25, vol: .4, type: 'lowpass', freq: 400 }); },
-  drum: t => { tone(sfxGain, t, { freq: 110, dur: .35, vol: .5, slide: .5 }); tone(sfxGain, t + .18, { freq: 110, dur: .35, vol: .5, slide: .5 }); },
-  clear: t => { [72, 76, 79, 84].forEach((m, i) => tone(sfxGain, t + i * .12, { freq: mtof(m), type: 'square', dur: .18, vol: .09 })); },
-  fail: t => { [67, 63, 60].forEach((m, i) => tone(sfxGain, t + i * .18, { freq: mtof(m), type: 'square', dur: .2, vol: .08 })); },
-  rain: t => noise(sfxGain, t, { dur: 2.5, vol: .25, type: 'highpass', freq: 3000, attack: .4 }),
-  star: t => tone(sfxGain, t, { freq: mtof(88), type: 'triangle', dur: .25, vol: .12 }),
-  mumble: t => { [0, .07, .14].forEach((d, i) => tone(sfxGain, t + d, { freq: 180 + i * 25, type: 'triangle', dur: .07, vol: .07, slide: 1.15, slideTime: .05 })); },
-  grumble: t => { [0, .06, .12, .18].forEach((d, i) => tone(sfxGain, t + d, { freq: 150 - i * 12, type: 'sawtooth', dur: .06, vol: .06, slide: .85, slideTime: .05 })); },
-  heartbeat: t => { [0, .18, .7, .88].forEach(d => tone(sfxGain, t + d, { freq: 62, dur: .14, vol: .5, slide: .7 })); },
-  throw: t => { noise(sfxGain, t, { dur: .22, vol: .22, freq: 900, q: .7, sweep: 2.5 }); tone(sfxGain, t, { freq: 260, type: 'triangle', dur: .14, vol: .08, slide: 1.8, slideTime: .12 }); },
-  clang: t => { [1180, 1630, 2370].forEach((f, i) => tone(sfxGain, t, { freq: f, type: 'triangle', dur: .5 - i * .1, vol: .12 - i * .03 })); noise(sfxGain, t, { dur: .05, vol: .25, freq: 3000, q: 1 }); },
-  shatter: t => { noise(sfxGain, t, { dur: .7, vol: .55, type: 'highpass', freq: 3500, attack: .001 }); for (let i = 0; i < 6; i++) tone(sfxGain, t + .03 + i * .045, { freq: 1900 + i * 420, type: 'triangle', dur: .18, vol: .07 }); tone(sfxGain, t, { freq: 240, dur: .15, vol: .2, slide: .5 }); },
-  cutin: t => { tone(sfxGain, t, { freq: 70, dur: .4, vol: .55, slide: .5 }); noise(sfxGain, t, { dur: .25, vol: .18, type: 'lowpass', freq: 500 }); },
-  swoosh: t => noise(sfxGain, t, { dur: .45, vol: .2, freq: 500, q: .7, sweep: 4, attack: .08 }),
-  ding: t => { tone(sfxGain, t, { freq: mtof(84), type: 'triangle', dur: .5, vol: .12 }); tone(sfxGain, t + .09, { freq: mtof(91), type: 'triangle', dur: .6, vol: .09 }); },
-  rec: t => tone(sfxGain, t, { freq: 1400, type: 'square', dur: .05, vol: .04 }),
+  click: t => tone(out, t, { freq: 900, type: 'square', dur: .04, vol: .08 }),
+  tick: t => tone(out, t, { freq: 1500, type: 'triangle', dur: .025, vol: .05 }),
+  place: t => { noise(out, t, { dur: .08, vol: .25, freq: 400, q: .8 }); tone(out, t, { freq: 160, dur: .1, vol: .2, slide: .6 }); },
+  rotate: t => tone(out, t, { freq: 620, type: 'triangle', dur: .06, vol: .12, slide: 1.3, slideTime: .05 }),
+  remove: t => tone(out, t, { freq: 500, type: 'triangle', dur: .12, vol: .14, slide: .5 }),
+  start: t => { [0, .08, .16].forEach((d, i) => tone(out, t + d, { freq: mtof(72 + i * 4), type: 'square', dur: .08, vol: .08 })); },
+  rewind: t => tone(out, t, { freq: 900, type: 'sawtooth', dur: .25, vol: .07, slide: .3, slideTime: .25 }),
+  chain: (t, n = 1) => tone(out, t, { freq: mtof(72 + Math.min(n, 10) * 2), type: 'square', dur: .09, vol: .07 }),
+  fan: t => { tone(out, t, { freq: 90, type: 'sawtooth', dur: .6, vol: .05, slide: 1.8, slideTime: .5 }); noise(out, t, { dur: 1.2, vol: .12, type: 'lowpass', freq: 700, attack: .3 }); },
+  release: t => noise(out, t, { dur: .35, vol: .3, freq: 1800, q: .6, sweep: .4 }),
+  cover: t => noise(out, t, { dur: .2, vol: .25, type: 'lowpass', freq: 900 }),
+  hop: t => { tone(out, t, { freq: 260, type: 'sine', dur: .16, vol: .25, slide: 2.6, slideTime: .12 }); tone(out, t + .02, { freq: 520, type: 'triangle', dur: .1, vol: .06, slide: 1.8, slideTime: .1 }); noise(out, t, { dur: .05, vol: .12, freq: 900, q: 1 }); },
+  land: t => { noise(out, t, { dur: .07, vol: .3, freq: 600, q: 1.5 }); tone(out, t, { freq: 140, dur: .09, vol: .18, slide: .6 }); noise(out, t + .02, { dur: .12, vol: .08, type: 'highpass', freq: 3500 }); },
+  thud: t => { tone(out, t, { freq: 120, dur: .22, vol: .38, slide: .55 }); tone(out, t, { freq: 240, type: 'triangle', dur: .12, vol: .1, slide: .7 }); noise(out, t, { dur: .12, vol: .22, freq: 320 }); noise(out, t + .03, { dur: .2, vol: .06, type: 'highpass', freq: 2500 }); },
+  rattle: t => { for (let i = 0; i < 4; i++) tone(out, t + i * .07, { freq: 700 + i * 90, type: 'square', dur: .04, vol: .06 }); },
+  break: t => { noise(out, t, { dur: .5, vol: .5, freq: 2500, q: .5, sweep: .3 }); tone(out, t, { freq: 200, dur: .3, vol: .3, slide: .4 }); },
+  broadcast: t => { [76, 72, 67, 72].forEach((m, i) => tone(out, t + i * .22, { freq: mtof(m), type: 'triangle', dur: .3, vol: .16 })); },
+  wave: t => { tone(out, t, { freq: 340, type: 'sawtooth', dur: .5, vol: .06, slide: 1.02 }); noise(out, t, { dur: .5, vol: .08, freq: 1200, q: 3 }); },
+  steam: t => noise(out, t, { dur: 1.6, vol: .3, type: 'highpass', freq: 2500, attack: .05 }),
+  pop: t => { tone(out, t, { freq: 45, dur: 1.1, vol: .7, slide: .6, slideTime: .8 });  noise(out, t, { dur: .9, vol: .9, type: 'lowpass', freq: 3000, sweep: .1, attack: .001 }); tone(out, t, { freq: 90, dur: .5, vol: .8, slide: .4 }); },
+  snore: t => { noise(out, t, { dur: .7, vol: .08, type: 'lowpass', freq: 220, attack: .3 }); },
+  stir: t => tone(out, t, { freq: 220, type: 'triangle', dur: .3, vol: .12, slide: 1.3, slideTime: .3 }),
+  oing: t => { tone(out, t, { freq: 330, type: 'square', dur: .12, vol: .1, slide: 1.6, slideTime: .1 }); tone(out, t + .14, { freq: 520, type: 'square', dur: .18, vol: .1, slide: 1.4, slideTime: .15 }); },
+  wake: t => { noise(out, t, { dur: .5, vol: .25, freq: 600, q: .6, sweep: 4, attack: .1 });  tone(out, t, { freq: 400, type: 'square', dur: .25, vol: .14, slide: 3, slideTime: .2 }); noise(out, t + .35, { dur: .25, vol: .4, type: 'lowpass', freq: 400 }); },
+  drum: t => { tone(out, t, { freq: 110, dur: .35, vol: .5, slide: .5 }); tone(out, t + .18, { freq: 110, dur: .35, vol: .5, slide: .5 }); },
+  clear: t => { [72, 76, 79, 84].forEach((m, i) => tone(out, t + i * .12, { freq: mtof(m), type: 'square', dur: .18, vol: .09 })); },
+  fail: t => { [67, 63, 60].forEach((m, i) => tone(out, t + i * .18, { freq: mtof(m), type: 'square', dur: .2, vol: .08 })); },
+  rain: t => noise(out, t, { dur: 2.5, vol: .25, type: 'highpass', freq: 3000, attack: .4 }),
+  star: t => tone(out, t, { freq: mtof(88), type: 'triangle', dur: .25, vol: .12 }),
+  mumble: t => { [0, .07, .14].forEach((d, i) => tone(out, t + d, { freq: 180 + i * 25, type: 'triangle', dur: .07, vol: .07, slide: 1.15, slideTime: .05 })); },
+  grumble: t => { [0, .06, .12, .18].forEach((d, i) => tone(out, t + d, { freq: 150 - i * 12, type: 'sawtooth', dur: .06, vol: .06, slide: .85, slideTime: .05 })); },
+  heartbeat: t => { [0, .18, .7, .88].forEach(d => tone(out, t + d, { freq: 62, dur: .14, vol: .5, slide: .7 })); },
+  throw: t => { noise(out, t, { dur: .22, vol: .22, freq: 900, q: .7, sweep: 2.5 }); tone(out, t, { freq: 260, type: 'triangle', dur: .14, vol: .08, slide: 1.8, slideTime: .12 }); },
+  clang: t => { [1180, 1630, 2370].forEach((f, i) => tone(out, t, { freq: f, type: 'triangle', dur: .5 - i * .1, vol: .12 - i * .03 })); noise(out, t, { dur: .05, vol: .25, freq: 3000, q: 1 }); },
+  shatter: t => { noise(out, t, { dur: .7, vol: .55, type: 'highpass', freq: 3500, attack: .001 }); for (let i = 0; i < 6; i++) tone(out, t + .03 + i * .045, { freq: 1900 + i * 420, type: 'triangle', dur: .18, vol: .07 }); tone(out, t, { freq: 240, dur: .15, vol: .2, slide: .5 }); },
+  cutin: t => { tone(out, t, { freq: 70, dur: .4, vol: .55, slide: .5 }); noise(out, t, { dur: .25, vol: .18, type: 'lowpass', freq: 500 }); },
+  swoosh: t => noise(out, t, { dur: .45, vol: .2, freq: 500, q: .7, sweep: 4, attack: .08 }),
+  ding: t => { tone(out, t, { freq: mtof(84), type: 'triangle', dur: .5, vol: .12 }); tone(out, t + .09, { freq: mtof(91), type: 'triangle', dur: .6, vol: .09 }); },
+  rec: t => tone(out, t, { freq: 1400, type: 'square', dur: .05, vol: .04 }),
 };
 export const SFX_NAMES = Object.keys(SYNTH);
 
+// 같은 소리도 매번 음높이·크기가 조금씩 달라요(±5%). 위치를 주면 화면 왼쪽·오른쪽으로 들려요.
+const NO_JITTER = new Set(['chain', 'start', 'clear', 'fail', 'star', 'ding', 'rec']);
+let jit = 12345;
+const rnd = () => (jit = (jit * 16807) % 2147483647) / 2147483647;
 export function sfx(name, arg) {
   if (!ctx || muted) return;
   const t = ctx.currentTime + .01;
+  const voice = ctx.createGain(); voice.gain.value = NO_JITTER.has(name) ? 1 : .9 + rnd() * .2;
+  const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  if (pan) { pan.pan.value = arg && typeof arg === 'object' && 'x' in arg ? Math.max(-.8, Math.min(.8, arg.x / 4.5)) : 0; voice.connect(pan); pan.connect(sfxBus); pan.connect(verbSend); }
+  else { voice.connect(sfxBus); voice.connect(verbSend); }
+  setTimeout(() => { voice.disconnect(); pan?.disconnect(); }, 4000);
   if (files[name]) {
-    const s = ctx.createBufferSource(); s.buffer = files[name]; s.connect(sfxGain); s.start(t);
+    const s = ctx.createBufferSource(); s.buffer = files[name]; s.playbackRate.value = NO_JITTER.has(name) ? 1 : .96 + rnd() * .08; s.connect(voice); s.start(t);
     return;
   }
-  SYNTH[name]?.(t, arg);
+  out = voice; pitchMul = NO_JITTER.has(name) ? 1 : .95 + rnd() * .1;
+  SYNTH[name]?.(t, typeof arg === 'number' ? arg : undefined);
+  out = null; pitchMul = 1;
 }
+
+// ── 마당 바탕 소리: 낮에는 매미와 가끔 새소리, 해 질 녘에는 귀뚜라미 ──
+let amb = null, pendingAmb = null;
+export function setAmbience(kind) {
+  pendingAmb = kind;
+  if (!ctx) return;
+  if (amb) { clearInterval(amb.timer); amb.nodes.forEach(n => { try { n.stop(); } catch { /* 이미 멈춤 */ } }); amb = null; }
+  if (!kind) { ambGain.gain.setTargetAtTime(0, ctx.currentTime, .3); return; }
+  ambGain.gain.setTargetAtTime(.5, ctx.currentTime, 1.5);
+  const nodes = [];
+  if (kind === 'day') { // 매미: 좁은 대역 잡음을 빠르게 떨리게 하고, 천천히 커졌다 작아져요
+    for (const [f, rate, pan] of [[4300, 13, -.5], [5200, 17, .45]]) {
+      const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 6;
+      const am = ctx.createGain(); am.gain.value = 0;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = rate; const lg = ctx.createGain(); lg.gain.value = .5; lfo.connect(lg); lg.connect(am.gain);
+      const swell = ctx.createOscillator(); swell.frequency.value = .07 + pan * .02; const sg = ctx.createGain(); sg.gain.value = .35; swell.connect(sg);
+      const level = ctx.createGain(); level.gain.value = .045; sg.connect(level.gain);
+      const p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(); if (p.pan) p.pan.value = pan;
+      src.connect(bp); bp.connect(am); am.connect(level); level.connect(p); p.connect(ambGain);
+      src.start(); lfo.start(); swell.start(); nodes.push(src, lfo, swell);
+    }
+  }
+  const timer = setInterval(() => {
+    if (muted) return;
+    const t = ctx.currentTime + .05, r = rnd();
+    const prevOut = out; out = ambGain;
+    if (kind === 'day' && r < .35) { const b = 2600 + rnd() * 900; [0, .11, .2].forEach((d, i) => tone(ambGain, t + d, { freq: b * (1 + i * .08), type: 'sine', dur: .07, vol: .05, slide: 1.25, slideTime: .06 })); }
+    if (kind === 'dusk') for (let i = 0; i < 3; i++) tone(ambGain, t + i * .09 + rnd() * .02, { freq: 4100 + rnd() * 200, type: 'sine', dur: .045, vol: .035 });
+    out = prevOut;
+  }, kind === 'dusk' ? 700 : 2600);
+  amb = { timer, nodes };
+}
+export function duckAmbience(on) { if (ctx) ambGain.gain.setTargetAtTime(on ? .12 : (amb ? .5 : 0), ctx.currentTime, .25); }
 
 // ── 배경음악: 4/4 쿵짝 트로트풍 반주 ──
 // 요나누키 단음계(라 시 도 미 파)로 쓴 8마디 선율이에요. 숫자는 MIDI 음, 길이는 박자예요.

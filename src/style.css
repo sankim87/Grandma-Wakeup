@@ -68,13 +68,54 @@ h1,h2{margin:0;letter-spacing:.01em}
 @keyframes breath{50%{transform:scale(1.05)}}
 .intro-foot{position:absolute;left:clamp(20px,5vw,64px);right:20px;bottom:14px;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px}
 .intro-foot .small{padding:6px 12px;font-size:14px}
-.select-card h1{font-size:38px;margin-bottom:16px;color:var(--title)}
-.stage-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-bottom:16px}
-.stage-btn{text-align:left;padding:14px;display:flex;flex-direction:column;gap:4px;min-height:110px;border-width:3px;box-shadow:0 5px 0 var(--btn-line)}
-.stage-btn b{font-size:19px}
-.stage-btn small{color:var(--muted);line-height:1.45}
-.stage-btn .s{color:var(--gold);letter-spacing:3px;font-size:20px}
-.stage-btn[disabled]{opacity:.5;cursor:not-allowed;transform:none}
+/* ── 스테이지 고르기: 마당 길을 따라 놓인 판 카드 ── */
+.select-card{max-width:1080px}
+.sel-head{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:4px}
+.select-card h1{font-size:38px;color:var(--title);text-shadow:0 3px 0 rgba(0,0,0,.25)}
+.star-total{font:22px/1 var(--display);background:rgba(0,0,0,.25);border:2px solid var(--gold);border-radius:999px;padding:6px 14px;color:var(--ink)}
+.star-total i{color:var(--gold);font-style:normal}.star-total small{color:var(--muted);font-size:15px}
+.sel-sub{color:var(--muted);margin:4px 0 18px;font-size:15px}
+.trail{position:relative;margin-bottom:18px}
+.trail-path{position:absolute;left:0;right:0;top:38%;width:100%;height:120px;transform:translateY(-50%);pointer-events:none}
+.trail-path path{fill:none;stroke:#d9b98a;stroke-width:16;stroke-linecap:round;opacity:.35;stroke-dasharray:2 26;stroke-width:12}
+.stage-list{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.stage-btn{--c1:#7fd0ff;--c2:#4d93e8;position:relative;text-align:center;padding:0 0 12px;display:flex;flex-direction:column;align-items:stretch;gap:0;
+  border:3px solid var(--card-line);border-radius:20px;background:var(--card);color:var(--card-ink);overflow:visible;
+  box-shadow:0 6px 0 rgba(0,0,0,.28),0 12px 24px rgba(0,0,0,.25);animation:stIn .5s cubic-bezier(.3,1.5,.5,1) both;animation-delay:calc(var(--i)*70ms);
+  transition:transform .15s,box-shadow .15s}
+.stage-btn:nth-child(even){margin-top:26px}
+.stage-btn:hover:not([disabled]){transform:translateY(-6px) rotate(-1deg);box-shadow:0 12px 0 rgba(0,0,0,.25),0 20px 30px rgba(0,0,0,.3);filter:none}
+.stage-btn:active:not([disabled]){transform:translateY(2px)}
+@keyframes stIn{from{opacity:0;transform:translateY(24px) scale(.9)}}
+.st-1{--c1:#9be0ff;--c2:#5aaee6}
+.st-2{--c1:#b9e39a;--c2:#6fae5a}
+.st-3{--c1:#ffd98a;--c2:#e5a442}
+.st-4{--c1:#9fb2c8;--c2:#5d6f8a}
+.st-5{--c1:#ffb37a;--c2:#d9535f}
+.st-art{position:relative;display:block;height:92px;border-radius:17px 17px 0 0;overflow:hidden;
+  background:linear-gradient(180deg,var(--c1),var(--c2));border-bottom:3px solid var(--card-line)}
+.st-art::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-26px;height:48px;border-radius:50%;background:#e4c48f;box-shadow:inset 0 6px 0 rgba(255,255,255,.35)}
+.st-icon{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font-size:46px;font-style:normal;z-index:1;filter:drop-shadow(0 4px 0 rgba(0,0,0,.2));transition:transform .2s}
+.stage-btn:hover .st-icon{transform:translate(-50%,-58%) scale(1.12) rotate(-6deg)}
+.st-sun{position:absolute;right:14px;top:12px;width:28px;height:28px;border-radius:50%;background:#ffe27a;box-shadow:0 0 18px 6px rgba(255,200,90,.7)}
+.st-rain{position:absolute;inset:0;background:repeating-linear-gradient(105deg,transparent 0 9px,rgba(255,255,255,.45) 9px 10px);animation:rain .6s linear infinite}
+@keyframes rain{to{background-position:0 20px}}
+.st-num{position:absolute;left:50%;top:72px;transform:translateX(-50%);z-index:2;width:40px;height:40px;border-radius:50%;
+  display:grid;place-items:center;font:22px/1 var(--display);color:#fff8e8;background:var(--accent);border:3px solid var(--card);box-shadow:0 3px 0 var(--accent-d)}
+.st-new{position:absolute;right:-8px;top:-10px;z-index:3;font:14px/1 var(--display);background:var(--go);color:#fff;border-radius:999px;padding:5px 10px;box-shadow:0 3px 0 var(--go-d);animation:nudge 1.2s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateY(-4px) rotate(4deg)}}
+.st-body{display:flex;flex-direction:column;gap:4px;padding:26px 10px 6px}
+.st-body b{font-size:19px;line-height:1.2}
+.st-goal{font-style:normal;font-size:13px;font-weight:700;color:var(--card-ink);background:rgba(245,194,66,.35);border-radius:8px;padding:3px 6px;align-self:center}
+.st-body small{color:#5b6484;font-size:12.5px;line-height:1.45;margin-top:2px}
+.stage-btn .s{display:flex;justify-content:center;gap:2px;letter-spacing:0;margin-top:auto}
+.stage-btn .s i{font-style:normal;font-size:22px;color:rgba(0,0,0,.15);text-shadow:0 2px 0 rgba(255,255,255,.6)}
+.stage-btn .s i.on{color:var(--gold);text-shadow:0 2px 0 #b8860b}
+.stage-btn.fresh{border-color:var(--go);box-shadow:0 6px 0 var(--go-d),0 0 0 5px rgba(31,179,159,.25),0 12px 24px rgba(0,0,0,.25)}
+.stage-btn.perfect::before{content:"완벽";position:absolute;left:-8px;top:-10px;z-index:3;font:13px/1 var(--display);background:var(--gold);color:#5a3a00;border-radius:999px;padding:5px 9px;box-shadow:0 3px 0 #b8860b}
+.stage-btn.locked{cursor:not-allowed;filter:saturate(.15) brightness(.82)}
+.stage-btn.locked .st-num{background:#7a7f90;box-shadow:0 3px 0 #4b5060}
+.stage-btn[disabled]{opacity:1;transform:none}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .ghost{background:transparent}
 .primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent-d);box-shadow:0 4px 0 var(--accent-d)}
@@ -142,8 +183,18 @@ h1,h2{margin:0;letter-spacing:.01em}
 .select-tools p{flex-basis:100%;margin:2px 0 0;font-size:13px;color:var(--muted);text-align:center;line-height:1.45}
 
 /* 시점 단추 */
-.cam{position:absolute;right:var(--hud-pad);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
-.cam button{width:44px;height:44px;padding:0;font-size:20px;border-radius:50%;background:var(--panel)}
+.cam{position:absolute;right:var(--hud-pad);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;
+  background:linear-gradient(180deg,var(--tray-a),var(--tray-b));border:2px solid var(--panel-line);border-radius:999px;box-shadow:0 6px 0 var(--tray-d),0 10px 22px var(--panel-shadow)}
+.cam-title{font:11px/1 var(--display);color:var(--gold);letter-spacing:.1em;margin:2px 0 3px}
+.cam-sep{display:block;width:22px;height:2px;border-radius:2px;background:rgba(255,255,255,.16);margin:2px 0}
+.cam button{position:relative;width:42px;height:42px;padding:0;border-radius:50%;border:0;background:rgba(255,255,255,.06);color:var(--ink);box-shadow:none;display:grid;place-items:center;transition:background .15s,transform .12s}
+.cam button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.cam button:hover{background:rgba(255,255,255,.16);color:var(--gold)}
+.cam button:active{transform:scale(.88);background:var(--gold);color:#1c3584}
+.cam .cam-home{background:var(--gold);color:#1c3584}
+.cam .cam-home:hover{background:#ffd95e;color:#1c3584}
+.cam button::after{content:attr(data-tip);position:absolute;right:calc(100% + 12px);top:50%;transform:translate(6px,-50%);white-space:nowrap;font:13px/1 var(--display);color:#fff8e8;background:rgba(13,28,82,.92);padding:6px 9px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+.cam button:hover::after{opacity:1;transform:translate(0,-50%)}
 
 /* 할매 말풍선 */
 .bubble{position:absolute;left:0;top:0;max-width:min(380px,70vw);background:var(--bubble);border:3px solid var(--bubble-line);border-radius:22px;padding:12px 18px;
@@ -243,6 +294,14 @@ h1,h2{margin:0;letter-spacing:.01em}
 @keyframes lines{50%{transform:rotate(3deg)}}
 .cut-skip{position:absolute;right:16px;bottom:calc(12vh + 10px);font:13px/1 var(--display);color:#fff;background:rgba(0,0,0,.45);border-radius:999px;padding:6px 12px;opacity:0;transition:opacity .3s .6s}
 .cut.on:not(.angry) .cut-skip{opacity:.85}
+.cut-goal{position:absolute;left:50%;top:calc(12vh + 14px);transform:translate(-50%,-10px);opacity:0;display:flex;align-items:center;gap:10px;white-space:nowrap;
+  background:rgba(13,28,82,.88);border:3px solid var(--gold);border-radius:16px;padding:8px 18px;color:#fff8e8;box-shadow:0 8px 20px rgba(0,0,0,.35);pointer-events:none}
+.cut-goal.on{animation:goalIn .35s cubic-bezier(.3,1.6,.5,1) forwards}
+.cut-goal small{font:13px/1 var(--display);color:#16296a;background:var(--gold);border-radius:6px;padding:4px 7px}
+.cut-goal .g-step{font:22px/1 var(--display);color:var(--gold)}
+.cut-goal b{font:clamp(20px,2.6vw,30px)/1.2 var(--display)}
+.cut-goal b i{font-style:normal;color:#34d399;margin:0 4px}
+@keyframes goalIn{to{opacity:1;transform:translate(-50%,0)}}
 .flash{position:fixed;inset:0;z-index:29;background:#fff;opacity:0;pointer-events:none}
 .flash.on{animation:flash .28s ease-out}
 @keyframes flash{0%{opacity:.85}100%{opacity:0}}
@@ -254,6 +313,7 @@ body.cutting #hud>*{opacity:0!important;pointer-events:none!important}
 @media (max-height:520px){
   .facecam{border-width:3px;border-radius:10px}.facecam .fc-name{display:none}.facecam b{font-size:12px;padding:3px 7px;bottom:4px;left:5px}
   .cut .cbar{height:13vh}.cut-skip{bottom:calc(13vh + 6px)}
+  .cut-goal{top:calc(13vh + 6px);padding:5px 12px;gap:6px}.cut-goal b{font-size:17px}.cut-goal small{font-size:11px}.cut-goal .g-step{font-size:17px}
   :root{--hud-pad:6px;--r:12px}
   .brief{max-width:min(360px,42vw);padding:6px 10px}
   .brief-head b{font-size:17px}
@@ -278,7 +338,7 @@ body.cutting #hud>*{opacity:0!important;pointer-events:none!important}
   .select-tools{bottom:92px;padding:5px 8px;gap:4px}
   .select-tools span{font-size:14px}.select-tools button{padding:3px 8px;font-size:13px}
   .select-tools p{display:none}
-  .cam{gap:4px}.cam button{width:34px;height:34px;font-size:15px}
+  .cam{gap:2px;padding:5px 4px}.cam button{width:32px;height:32px}.cam button svg{width:17px;height:17px}.cam-title{display:none}.cam-sep{width:16px;margin:1px 0}
   .bubble{font-size:18px;padding:8px 12px;max-width:min(300px,46vw)}
   .bubble.angry{font-size:20px}
   .banner{padding:10px 16px}.banner p{display:none}
@@ -296,5 +356,10 @@ body.cutting #hud>*{opacity:0!important;pointer-events:none!important}
   .halmae-card[aria-checked=true]::after{font-size:11px}
   .start-btn{margin-top:14px;font-size:18px;padding:11px 22px}
   .intro-foot{bottom:6px}.intro-foot .small{padding:4px 10px;font-size:12px}
-  .stage-btn{min-height:80px;padding:10px}
+  .select-card h1{font-size:26px}.sel-sub{display:none}.star-total{font-size:16px;padding:4px 10px}
+  .stage-list{gap:8px}.stage-btn:nth-child(even){margin-top:14px}
+  .st-art{height:56px}.st-icon{font-size:30px}.st-num{top:38px;width:30px;height:30px;font-size:16px}
+  .st-body{padding:18px 6px 4px}.st-body b{font-size:15px}.st-body small{display:none}.st-goal{font-size:11px}
+  .stage-btn{padding-bottom:6px}.stage-btn .s i{font-size:16px}
+  .trail{margin-bottom:8px}
 }

@@ -38,6 +38,7 @@ function segRect(x1, z1, x2, z2, minX, maxX, minZ, maxZ) {
   return t0 < t1 && t1 > .02 && t0 < .98;
 }
 
+export const FREE = { darai: true, dosirak: true, bowl: true, cooker: false }; // 밥솥은 김을 뿜어도 서 있어야 해서 회전을 잠가요
 const WIND_AREA = { pants: TUNE.pantsArea, darai: 1, gomusin: .1 };
 const len2 = (x, z) => Math.sqrt(x * x + z * z);
 
@@ -63,9 +64,11 @@ export function createSim(stage, placements) {
   function fixed(ent, x, y, z, rot = 0) {
     return world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, y, z).setRotation(quatOf(rot)));
   }
-  function dynamic(ent, x, y, z, rot, damping = .3) {
-    return world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(quatOf(rot))
-      .lockRotations().setLinearDamping(damping).setCanSleep(false));
+  // free = true면 넘어지고 구를 수 있어요(각 감쇠로 너무 팽이처럼 돌지 않게 해요).
+  function dynamic(ent, x, y, z, rot, damping = .3, free = false) {
+    const d = RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(quatOf(rot)).setLinearDamping(damping).setCanSleep(false);
+    if (free) d.setAngularDamping(1.2); else d.lockRotations();
+    return world.createRigidBody(d);
   }
 
   // 마당 바닥, 담, 집 벽, 평상, 할매, 댓돌
@@ -117,7 +120,8 @@ export function createSim(stage, placements) {
       case 'fan': {
         e.body = dynamic(e, p.x, 0, p.z, p.rot, .5);
         collider(RAPIER.ColliderDesc.cuboid(.24, .5, .24).setTranslation(0, .5, 0).setMass(5).setFriction(.9), e.body, e);
-        e.mode = p.opt === 'bump' ? 'bump' : 'on';
+        e.mode = p.opt === 'bump' ? 'bump' : p.opt === 'swing' ? 'swing' : 'on';
+        e.dir = DIRS[p.rot]; e.swing = 0;
         break;
       }
       case 'mompe': {
@@ -151,7 +155,7 @@ export function createSim(stage, placements) {
         break;
       }
       case 'darai': {
-        e.body = dynamic(e, p.x, .17, p.z, p.rot, .35);
+        e.body = dynamic(e, p.x, .17, p.z, p.rot, .35, FREE.darai);
         collider(RAPIER.ColliderDesc.cylinder(.15, .4).setTranslation(0, -.01, 0).setMass(1.5).setFriction(.15).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(.2), e.body, e);
         break;
       }
@@ -161,17 +165,17 @@ export function createSim(stage, placements) {
         break;
       }
       case 'dosirak': {
-        e.body = dynamic(e, p.x, .09, p.z, p.rot, .1);
+        e.body = dynamic(e, p.x, .09, p.z, p.rot, .1, FREE.dosirak);
         collider(RAPIER.ColliderDesc.cuboid(.17, .08, .12).setTranslation(0, -.01, 0).setMass(.5).setFriction(.6).setRestitution(.25), e.body, e);
         break;
       }
       case 'bowl': {
-        e.body = dynamic(e, p.x, .1, p.z, p.rot, .1);
+        e.body = dynamic(e, p.x, .1, p.z, p.rot, .1, FREE.bowl);
         collider(RAPIER.ColliderDesc.cuboid(.2, .09, .2).setTranslation(0, -.01, 0).setMass(.6).setFriction(.6), e.body, e);
         break;
       }
       case 'cooker': {
-        e.body = dynamic(e, p.x, 0, p.z, p.rot, .5);
+        e.body = dynamic(e, p.x, 0, p.z, p.rot, .5, FREE.cooker);
         collider(RAPIER.ColliderDesc.cuboid(.2, .2, .17).setTranslation(0, .2, 0).setMass(3).setFriction(.9), e.body, e);
         break;
       }
@@ -197,7 +201,7 @@ export function createSim(stage, placements) {
   }
   function noise(src, amount, x, z) {
     if (S.result) return;
-    let cover = src && src.covered ? .5 : 1;
+    let cover = src && src.covered === 2 ? 0 : src && src.covered ? .5 : 1; // 2 = 엎어진 다라이 안
     if (blocked(x, z, HALMAE_HEAD.x, HALMAE_HEAD.z, null, ['wall'])) cover *= TUNE.wallMuffle; // 돌담 너머 소리는 줄어요
     const d = len2(x - HALMAE_HEAD.x, z - HALMAE_HEAD.z);
     const f = d <= TUNE.noiseNear ? 1 : d >= TUNE.noiseFar ? TUNE.noiseFarFactor
@@ -275,7 +279,7 @@ export function createSim(stage, placements) {
     if (pants.stuck || pants.pinned) return;
     pants.stuck = target;
     pants.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
-    target.covered = 1;
+    target.covered = Math.max(target.covered || 0, 1);
     emit({ kind: 'cover', id: pants.id, target: target.type, targetId: target.id });
     if (target.type === 'halmae') {
       S.gauge = Math.min(100, S.gauge + 20); S.maxGauge = Math.max(S.maxGauge, S.gauge); S.lastNoise = S.t;
@@ -353,7 +357,16 @@ export function createSim(stage, placements) {
     if (S.result) return;
     const t = S.t;
     // 시작할 때 켜지는 선풍기
-    if (t === 0) for (const e of ents) if (e.type === 'fan' && e.mode === 'on') turnOnFan(e);
+    if (t === 0) for (const e of ents) if (e.type === 'fan' && (e.mode === 'on' || e.mode === 'swing')) turnOnFan(e);
+    // 고개 돌리는 선풍기: 4초에 한 번 왼쪽 45도 ↔ 오른쪽 45도를 오가요. 결정론을 위해 삼각함수 대신 이웃 방향을 직선으로 섞어요.
+    for (const e of ents) {
+      if (e.type !== 'fan' || e.mode !== 'swing' || !e.on) continue;
+      const ph = (t % TUNE.swingPeriod) / TUNE.swingPeriod;
+      const w = ph < .25 ? ph * 4 : ph < .75 ? 2 - ph * 4 : ph * 4 - 4; // -1 ~ 1 삼각파
+      const [ax, az] = DIRS[e.p.rot], [bx, bz] = DIRS[(e.p.rot + (w < 0 ? 7 : 1)) % 8], k = Math.abs(w);
+      const x = ax * (1 - k) + bx * k, z = az * (1 - k) + bz * k, n = Math.sqrt(x * x + z * z);
+      e.dir = [x / n, z / n]; e.swing = w;
+    }
     // 예약 던지기: 정한 시각에 손이 물건을 던져요
     for (const e of ents) {
       if (!e.throwPower || e.thrown || e.broken || t + 1e-9 < e.throwAt) continue;
@@ -369,7 +382,7 @@ export function createSim(stage, placements) {
     for (const f of ents) {
       if (f.type !== 'fan' || !f.on) continue;
       const fc = f.body.translation();
-      const [dx, dz] = DIRS[f.p.rot];
+      const [dx, dz] = f.dir;
       const ox = fc.x + dx * .1, oz = fc.z + dz * .1;
       const targets = [...all.filter(m => m !== f)];
       for (const o of ents) if (o.pants && o.pants.pinned) targets.push(o.pants);
@@ -421,7 +434,7 @@ export function createSim(stage, placements) {
       while (e.pulses.length && e.pulses[0] <= t + 1e-9) {
         e.pulses.shift();
         noise(e, e.def.noise, e.p.x, e.p.z);
-        wave(e, e.p.x, e.p.z, TUNE.waveRadius * (e.covered ? .5 : 1));
+        wave(e, e.p.x, e.p.z, TUNE.waveRadius * (e.covered === 2 ? 0 : e.covered ? .5 : 1));
       }
     }
     // 뻥튀기 발판
@@ -453,6 +466,22 @@ export function createSim(stage, placements) {
       impact(a, b, speed);
     });
 
+    // 엎어진 다라이: 뒤집혀 멈추면 아래(반지름 안)에 있는 소품의 소리를 완전히 막아요
+    for (const d of ents) {
+      if (d.type !== 'darai' || d.overturned) continue;
+      const q = d.body.rotation(), up = 1 - 2 * (q.x * q.x + q.z * q.z); // 위쪽 축의 y 성분
+      const v = d.body.linvel();
+      if (up < -.7 && Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z) < .2) {
+        d.overturned = true; d.covered = 2;
+        const c = d.body.translation();
+        emit({ kind: 'overturn', id: d.id, x: c.x, z: c.z });
+        for (const o of ents) {
+          if (o === d || o.kind !== 'prop') continue;
+          const oc = center(o);
+          if (len2(oc.x - c.x, oc.z - c.z) < .45) { o.covered = 2; emit({ kind: 'cover', id: d.id, target: o.type, targetId: o.id, by: 'darai' }); }
+        }
+      }
+    }
     for (const e of ents) if (e.cooldown > 0) e.cooldown -= DT;
     if (halmae.cooldown > 0) halmae.cooldown -= DT;
     if (S.t - S.lastNoise > TUNE.quietDelay) S.gauge = Math.max(0, S.gauge - TUNE.decay * DT);

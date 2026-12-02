@@ -10,9 +10,9 @@ export const PROPS = {
   fan: {
     name: '스탠드 선풍기', asset: 'stand-fan', fn: 'createStandFan', opts: { proportions: 'reference' },
     input: '처음부터 켜지거나, 무언가 부딪히면 켜져요',
-    output: '앞쪽 3 m 부채꼴로 바람을 보내요',
+    output: '앞쪽 3 m 부채꼴로 바람을 보내요. 고개 돌리기는 4초마다 좌우 45도를 오가요',
     noise: 5, footprint: [[0, 0, .32]],
-    options: [['on', '바로 켜기'], ['bump', '부딪히면 켜기']],
+    options: [['on', '바로 켜기'], ['swing', '고개 돌리기'], ['bump', '부딪히면 켜기']],
   },
   mompe: {
     name: '꽃무늬 몸빼', asset: 'mompe', fn: 'createMompe', opts: {},
@@ -41,7 +41,7 @@ export const PROPS = {
   darai: {
     name: '빨간 고무 다라이', asset: 'darai', fn: 'createDarai', opts: { proportions: 'metric' },
     input: '바람이나 부딪힘에 밀려요',
-    output: '미끄러지며 다른 소품을 쳐요',
+    output: '미끄러지거나 넘어지며 다른 소품을 쳐요. 뒤집혀 엎어지면 그 아래 소품 소리를 완전히 막아요',
     noise: 8, footprint: [[0, 0, .42]],
   },
   jangdok: {
@@ -73,7 +73,7 @@ export const PROPS = {
 export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper'];
 
 export const TUNE = {
-  windRange: 3, windCos: .82, windForce: 7.5, windTop: 2.1,
+  windRange: 3, swingPeriod: 4, windCos: .82, windForce: 7.5, windTop: 2.1,
   steamDelay: 8, steamTime: 2.5, steamRadius: .45, steamTop: 1.9, steamForce: 9,
   releaseExposure: .15, pantsArea: .3,
   hopUp: 4.3, hopForward: 1.45, hopCooldown: .7,
