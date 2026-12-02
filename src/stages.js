@@ -1,0 +1,96 @@
+// 스테이지 5개 데이터예요. 기획안 5장을 따르고, 시간과 위치는 물리 테스트로 맞췄어요.
+// 좌표: x 오른쪽, z 화면 앞쪽(카메라 쪽), 단위 m. rot은 45도 단위 방향(0 = 화면 앞쪽, 2 = 오른쪽, 4 = 집 쪽).
+
+export const YARD = { minX: -4.4, maxX: 4.4, minZ: -1.95, maxZ: 3.5 };
+export const PYEONGSANG = { x: 2.9, z: -0.65, hx: 1.0, hz: .7, h: .45 };
+export const HALMAE_HEAD = { x: 2.2, y: .62, z: -.65 };
+export const STONE = { x: 2.9, z: .45, hx: .42, hz: .22, h: .2 };
+export const EAVE = { minX: -3.2, maxX: 3.2, minZ: -2.15, maxZ: -1.25 };
+
+export const STAGES = [
+  {
+    id: 1, name: '빨래 걷기', goal: 'basket',
+    brief: '바람으로 빨랫줄의 몸빼를 소쿠리에 넣어요.',
+    learn: '소품을 끌어다 놓고, 휠이나 ⟳ 버튼으로 돌린 뒤 ▶ 재생을 눌러요.',
+    unlock: ['fan', 'mompe'], limit: 14,
+    basket: { x: -1.6, z: 2.0, r: .5 },
+    fixtures: [{ type: 'mompe', x: -1.6, z: -.4, rot: 0, tag: 'goal' }],
+    star3: { kind: 'maxGauge', below: 30, text: '할매 잠 게이지가 30을 넘지 않아요' },
+    hint: '선풍기를 빨랫줄 뒤(집 쪽)에 두고 소쿠리 쪽으로 돌려 보세요.',
+  },
+  {
+    id: 2, name: '고무신 제자리', goal: 'stone',
+    brief: '고무신을 평상 앞 댓돌에 올려요.',
+    learn: '움직이는 물체가 부딪히면 다른 소품이 깨어나요.',
+    unlock: ['gomusin', 'darai'], limit: 14,
+    fixtures: [
+      { type: 'gomusin', x: 1.35, z: .45, rot: 2, tag: 'goal' },
+      { type: 'darai', x: -.3, z: .45, rot: 0 },
+      { type: 'jangdok', x: -2.6, z: -1.1, rot: 0 },
+    ],
+    star3: { kind: 'maxGauge', below: 20, text: '할매 잠 게이지가 20을 넘지 않아요' },
+    hint: '선풍기 바람으로 다라이를 밀어서 고무신을 쳐 보세요.',
+  },
+  {
+    id: 3, name: '조용한 방송', goal: 'broadcast',
+    brief: '10초에 나오는 이장 방송이 끝날 때까지 할매가 계속 자요.',
+    learn: '몸빼로 시끄러운 소품을 덮으면 소리가 절반이 돼요.',
+    unlock: ['speaker', 'jangdok'], limit: 17, broadcastAt: 10,
+    fixtures: [
+      { type: 'speaker', x: -.6, z: -1.3, rot: 0, tag: 'goal' },
+      { type: 'jangdok', x: -3.2, z: -1.0, rot: 0 },
+    ],
+    star3: { kind: 'noRattle', text: '장독 뚜껑이 한 번도 울리지 않아요' },
+    hint: '방송 전에 몸빼를 날려서 확성기 기둥을 덮어 보세요.',
+  },
+  {
+    id: 4, name: '소나기 전에', goal: 'eave', rainAt: 16,
+    brief: '16초에 소나기가 와요. 그 전에 몸빼와 고무신을 처마 밑으로 옮겨요.',
+    learn: '보온밥솥은 8초가 지나면 저절로 김을 뿜어요.',
+    unlock: ['cooker'], limit: 16,
+    fixtures: [
+      { type: 'mompe', x: -2.2, z: 1.0, rot: 0, tag: 'goal' },
+      { type: 'gomusin', x: .6, z: 0, rot: 4, tag: 'goal' },
+      { type: 'darai', x: .6, z: 1.45, rot: 0 },
+    ],
+    star3: { kind: 'maxGauge', below: 50, text: '할매 잠 게이지가 50을 넘지 않아요' },
+    hint: '선풍기 두 대를 집 쪽으로 돌려 보세요. 하나는 몸빼, 하나는 다라이를 밀어요.',
+  },
+  {
+    id: 5, name: '뻥이요! 저녁 먹어요', goal: 'wake', sunset: true,
+    brief: '이번에는 반대로, 뻥튀기 기계를 터뜨려 할매를 깨워요.',
+    learn: '지금까지 배운 연쇄를 모두 이어 보세요.',
+    unlock: ['popper'], limit: 25,
+    fixtures: [{ type: 'popper', x: .4, z: -1.2, rot: 0, tag: 'goal' }],
+    star3: { kind: 'chainTypes', count: 8, text: '소품 8종이 모두 연쇄에 들어가요' },
+    hint: '뻥튀기 앞 빨간 발판에 고무신이나 다라이를 보내 보세요. 소리가 모자라면 확성기를 더해요.',
+  },
+];
+
+export const LINES = {
+  sleep: ['드르렁… 퓨우…'],
+  talk: { A: '음냐… 이 바람막이\n오만 원 아이다…', C: '음냐… 고추 다 땄나…', both: '음냐… 우리 강새이\n밥 뭇나…' },
+  stir: ['으응… 머꼬…', '쪼매만 더 자자…'],
+  annoyed: ['어떤 문디 자식이\n시끄럽노…', '고마 조용히 해래이…'],
+  brink: ['이노무 시끼… 퍼뜩\n안 치우나!', '하나… 두울…\n조용해래이!'],
+  wake: {
+    A: ['아이고 이 문디 자식아!\n할매 잠 다 깼다 아이가!', '니 거 딱 서래이! 오늘\n빗자루 맛 좀 볼래?', '이노무 시끼!\n…그래도 다친 데는 없재?'],
+    C: ['아이고 이 문디 자식아!\n할매 잠 다 깼다 아이가!', '니 거 딱 서래이! 오늘\n호미 맛 좀 볼래?', '염병할… 꿈에 니 할배\n나왔는데 다 날아갔다!'],
+  },
+  clear: ['(쿨쿨) …우리 손주\n착하재…', '(쿨쿨) …니 커서 뭐 될라꼬\n이래 영리하노…', '(쿨쿨) …할매가\n용돈 주께…'],
+  prop: {
+    fan: '아이 시원타… 근데\n와 이래 세게 트노!',
+    mompe: '내 몸빼! 내 몸빼\n어데 갔노!',
+    speaker: '이장 저 양반은 와\n낮에 방송질이고!',
+    gomusin: '고무신이 와 혼자\n뛰댕기노…',
+    popper: '아이고 깜짝이야!\n심장 떨어질 뻔했다!',
+    darai: '다라이 굴리지 마래이,\n김장할 때 써야 된다!',
+    jangdok: '장독 건드리지\n마래이…',
+    cooker: '밥 다 됐나…\n쪼매 있다 무께…',
+  },
+  broken: '내 장독! 삼 년 묵은 된장\n우짜노, 이노무 시끼야!',
+  stage5Start: '(쿨쿨) …저녁은 해가\n져야 묵는 기다…',
+  stage5Win: '뭐꼬 이 난리는! …저녁\n무라꼬? 우리 강새이 다 컸네!',
+  stage5Win6: '뻥튀기 소리에 혼이 쏙,\n이 문디 자식아! …튀밥 맛있네.',
+  stage5Win8: '온 동네가 난리가 났네!\n이장, 니도 와서 밥 무라!',
+};

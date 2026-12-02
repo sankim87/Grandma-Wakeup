@@ -1,0 +1,60 @@
+name: Test and deploy GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check every stage solution with the physics engine
+        run: node tools/check.mjs
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: test
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      # K-3D-Asset is a private repository, so the default token cannot fetch the submodule.
+      # With a K3D_TOKEN secret (read access to K-3D-Asset), the pinned asset version ships with the game.
+      # Without it, the game loads assets from the live K-3D-Asset Pages site (/K-3D-Asset/) instead.
+      - name: Fetch pinned K-3D-Asset (optional)
+        env:
+          K3D_TOKEN: ${{ secrets.K3D_TOKEN }}
+        if: env.K3D_TOKEN != ''
+        run: |
+          git config --global url."https://x-access-token:${K3D_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git submodule update --init k3d
+          rm -rf k3d/.git
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "."
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

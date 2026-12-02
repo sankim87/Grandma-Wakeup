@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>할머니 낮잠 대작전</title>
+<meta name="description" content="시골 마당 소품으로 연쇄 반응을 만들어, 낮잠 자는 할매를 깨우지 않고 목표를 이루는 물리 퍼즐">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%92%A4%3C/text%3E%3C/svg%3E">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<canvas id="scene" aria-label="시골 마당 디오라마"></canvas>
+
+<!-- 불러오는 중 -->
+<div id="loading" class="screen"><div class="load-card"><h1>할머니 낮잠 대작전</h1><p id="load-msg">마당을 쓸고 있어요…</p><div class="bar"><i id="load-bar"></i></div></div></div>
+
+<!-- 시작 화면: 할매 고르기 -->
+<div id="title" class="screen hidden">
+  <div class="title-card">
+    <p class="kicker">동네 대소동 · 첫 데모</p>
+    <h1>할머니 낮잠 대작전</h1>
+    <p class="lead">마당 소품을 놓아 연쇄 반응을 만들어요.<br>평상에서 주무시는 할매는 깨우면 안 돼요.</p>
+    <h2>오늘 낮잠 잘 할매를 골라요</h2>
+    <div class="pick">
+      <button class="halmae-card" data-variant="A"><span class="pic a"></span><b>A 시장 패셔니스타</b><small>분홍 바람막이에 색안경</small></button>
+      <button class="halmae-card" data-variant="C"><span class="pic c"></span><b>C 로큰롤 농사 할매</b><small>밀짚모자에 호미</small></button>
+    </div>
+  </div>
+</div>
+
+<!-- 스테이지 고르기 -->
+<div id="select" class="screen hidden">
+  <div class="select-card">
+    <h1>어느 판을 할까요?</h1>
+    <div id="stage-list" class="stage-list"></div>
+    <div class="row"><button id="change-halmae" class="ghost">할매 바꾸기</button></div>
+  </div>
+</div>
+
+<!-- 게임 화면 HUD -->
+<div id="hud" class="hidden">
+  <div class="top">
+    <div class="brief">
+      <div class="brief-head"><button id="menu" class="icon" aria-label="스테이지 목록">☰</button><b id="stage-name"></b></div>
+      <p id="stage-brief"></p>
+      <p id="stage-learn" class="learn"></p>
+      <button id="hint-btn" class="link">힌트 보기</button>
+      <p id="stage-hint" class="hint hidden"></p>
+    </div>
+    <div class="meters">
+      <div class="gauge"><span class="label">할매 잠 게이지 <b id="gauge-num">0</b></span><div class="track"><i id="gauge-fill"></i><s style="left:30%"></s><s style="left:60%"></s><s style="left:90%"></s></div><span id="gauge-state" class="state">깊은 잠</span></div>
+      <div class="chips"><span class="chip" id="chain">연쇄 0</span><span class="chip" id="timer">0.0 / 14초</span><span class="chip warn hidden" id="event-chip"></span></div>
+    </div>
+  </div>
+  <div id="select-tools" class="select-tools hidden">
+    <span id="sel-name"></span>
+    <button id="rot-left" aria-label="왼쪽으로 돌리기">⟲</button>
+    <button id="rot-right" aria-label="오른쪽으로 돌리기">⟳</button>
+    <button id="opt-toggle" class="hidden"></button>
+    <button id="sel-remove" aria-label="치우기">치우기</button>
+    <p id="sel-info"></p>
+  </div>
+  <div class="bottom">
+    <div id="drawer" class="drawer" aria-label="소품 서랍"></div>
+    <div class="controls">
+      <button id="play" class="play">▶ 재생</button>
+      <button id="speed" class="small" aria-pressed="false">2배속</button>
+      <button id="clear" class="small">비우기</button>
+      <button id="mute" class="small" aria-pressed="false">소리 켬</button>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+  <div id="tip" class="tip hidden"></div>
+</div>
+
+<!-- 결과 -->
+<div id="result" class="screen dim hidden">
+  <div class="result-card">
+    <h1 id="result-title"></h1>
+    <div id="result-stars" class="stars"></div>
+    <ul id="result-list" class="star-list"></ul>
+    <p id="result-msg"></p>
+    <div class="row">
+      <button id="result-retry" class="ghost">다시 배치하기</button>
+      <button id="result-next" class="primary">다음 판</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
