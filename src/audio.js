@@ -99,6 +99,10 @@ const SYNTH = {
   throw: t => { noise(sfxGain, t, { dur: .22, vol: .22, freq: 900, q: .7, sweep: 2.5 }); tone(sfxGain, t, { freq: 260, type: 'triangle', dur: .14, vol: .08, slide: 1.8, slideTime: .12 }); },
   clang: t => { [1180, 1630, 2370].forEach((f, i) => tone(sfxGain, t, { freq: f, type: 'triangle', dur: .5 - i * .1, vol: .12 - i * .03 })); noise(sfxGain, t, { dur: .05, vol: .25, freq: 3000, q: 1 }); },
   shatter: t => { noise(sfxGain, t, { dur: .7, vol: .55, type: 'highpass', freq: 3500, attack: .001 }); for (let i = 0; i < 6; i++) tone(sfxGain, t + .03 + i * .045, { freq: 1900 + i * 420, type: 'triangle', dur: .18, vol: .07 }); tone(sfxGain, t, { freq: 240, dur: .15, vol: .2, slide: .5 }); },
+  cutin: t => { tone(sfxGain, t, { freq: 70, dur: .4, vol: .55, slide: .5 }); noise(sfxGain, t, { dur: .25, vol: .18, type: 'lowpass', freq: 500 }); },
+  swoosh: t => noise(sfxGain, t, { dur: .45, vol: .2, freq: 500, q: .7, sweep: 4, attack: .08 }),
+  ding: t => { tone(sfxGain, t, { freq: mtof(84), type: 'triangle', dur: .5, vol: .12 }); tone(sfxGain, t + .09, { freq: mtof(91), type: 'triangle', dur: .6, vol: .09 }); },
+  rec: t => tone(sfxGain, t, { freq: 1400, type: 'square', dur: .05, vol: .04 }),
 };
 export const SFX_NAMES = Object.keys(SYNTH);
 

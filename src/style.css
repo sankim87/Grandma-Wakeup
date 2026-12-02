@@ -29,20 +29,45 @@ h1,h2{margin:0;letter-spacing:.01em}
 .bar{height:12px;background:var(--soft);border-radius:6px;overflow:hidden;border:2px solid var(--panel-line)}
 .bar i{display:block;height:100%;width:0;background:repeating-linear-gradient(45deg,var(--accent),var(--accent) 10px,var(--accent-d) 10px,var(--accent-d) 20px);transition:width .2s}
 
-#title,#select{background:radial-gradient(ellipse at 50% 0%,var(--screen-a),var(--screen-b))}
-.title-card,.select-card{max-width:720px;width:100%;text-align:center;margin:auto}
+#select{background:radial-gradient(ellipse at 50% 0%,var(--screen-a),var(--screen-b))}
+.select-card{max-width:720px;width:100%;text-align:center;margin:auto}
 .kicker{margin:0 0 6px;color:var(--accent);font-size:17px;letter-spacing:.06em}
-.title-card h1{font-size:clamp(40px,8vw,72px);color:var(--title);text-shadow:0 4px 0 var(--panel-shadow)}
 .lead{color:var(--muted);line-height:1.7;margin:10px 0 22px;font-size:16px}
-.title-card h2{font-size:22px;margin-bottom:12px}
-.pick{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:460px;margin:0 auto}
-.halmae-card{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 10px 14px;border-width:3px;box-shadow:0 5px 0 var(--btn-line)}
+/* ── 인트로: 가장자리만 군청으로 물들이고 가운데로 3D 마당이 보여요 ── */
+#title.intro{justify-content:flex-start;padding:24px clamp(20px,5vw,64px);
+  background:linear-gradient(90deg,rgba(13,28,82,.9) 0%,rgba(13,28,82,.72) 34%,rgba(13,28,82,.05) 62%,transparent 75%),radial-gradient(ellipse at 70% 55%,transparent 45%,rgba(10,20,60,.55) 100%)}
+.intro-card{width:min(640px,60vw);text-align:left}
+.intro .kicker{display:table;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:4px 12px;font-size:15px;margin-bottom:10px;box-shadow:0 3px 0 var(--accent-d)}
+.logo{position:relative;display:inline-block;margin:0;font-size:clamp(40px,4.6vw,68px);line-height:1.05;white-space:nowrap;color:var(--title);letter-spacing:-.01em;
+  text-shadow:0 3px 0 #b8860b,0 6px 0 #0d1c52,0 10px 22px rgba(0,0,0,.45)}
+.logo .ch{display:inline-block;opacity:0;transform:translateY(-40px) scale(.6);animation:chIn .55s cubic-bezier(.3,1.7,.5,1) forwards;animation-delay:calc(var(--i) * .05s + .15s)}
+.logo .sp{display:inline-block;width:.28em}
+@keyframes chIn{to{opacity:1;transform:none}}
+.zzz{position:absolute;right:-.2em;top:-.55em;font-size:.42em;color:#fff8e8;pointer-events:none}
+.zzz i{position:absolute;font-style:normal;opacity:0;animation:zz 3s ease-in infinite;text-shadow:0 2px 0 #0d1c52}
+.zzz i:nth-child(2){animation-delay:1s;font-size:.8em}.zzz i:nth-child(3){animation-delay:2s;font-size:.62em}
+@keyframes zz{0%{opacity:0;transform:translate(0,10px) rotate(-10deg)}20%{opacity:1}100%{opacity:0;transform:translate(26px,-44px) rotate(12deg)}}
+.tagline{margin:12px 0 18px;color:#e6ecff;font-size:18px;text-shadow:0 2px 4px rgba(0,0,0,.4)}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:520px}
+.halmae-card{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:10px;border-width:3px;text-align:left;background:var(--card);color:var(--card-ink);border-color:transparent;box-shadow:0 5px 0 rgba(0,0,0,.25);transition:transform .2s cubic-bezier(.3,1.6,.5,1),border-color .2s,box-shadow .2s}
+.halmae-card .hc-txt{display:flex;flex-direction:column;gap:2px;padding:0 4px 2px}
 .halmae-card b{font-size:19px}
-.halmae-card:hover{border-color:var(--accent);box-shadow:0 5px 0 var(--accent-d);transform:translateY(-3px)}
-.halmae-card small{color:var(--muted)}
-.pic{width:150px;height:230px;max-width:100%;border-radius:10px;background-color:var(--soft);background-repeat:no-repeat;background-size:938px auto}
-.pic.a{background-position:-38px -44px}
-.pic.c{background-position:-467px -44px}
+.halmae-card small{color:#5a6488;font-size:13px}
+.halmae-card em{font-style:normal;font-size:12.5px;color:var(--accent-d)}
+.halmae-card:hover{transform:translateY(-3px)}
+.halmae-card[aria-checked=true]{border-color:var(--gold);transform:scale(1.04);box-shadow:0 0 0 4px rgba(245,194,66,.35),0 8px 0 rgba(0,0,0,.25)}
+.halmae-card[aria-checked=true]::after{content:'오늘의 할매';position:absolute;top:-12px;left:10px;font:13px/1 var(--display);background:var(--gold);color:#3a2a00;border-radius:999px;padding:4px 9px}
+.halmae-card{position:relative}
+.pic{display:block;width:100%;height:124px;border-radius:10px;background-color:#dfe8ff;background-color:#dfe8ff;background-repeat:no-repeat;background-size:813px auto}
+.pic{width:120px;margin:0 auto;background-size:640px auto}
+.pic.a{background-position:-19px -40px}
+.pic.c{background-position:-311px -40px}
+.start-btn{margin-top:20px;font:24px/1 var(--display);padding:16px 30px;border-radius:999px;background:var(--accent);color:var(--accent-ink);border:0;box-shadow:0 6px 0 var(--accent-d),0 10px 24px rgba(0,0,0,.35);animation:breath 1.6s ease-in-out infinite}
+.start-btn:hover{filter:brightness(1.08)}
+.start-btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--accent-d)}
+@keyframes breath{50%{transform:scale(1.05)}}
+.intro-foot{position:absolute;left:clamp(20px,5vw,64px);right:20px;bottom:14px;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px}
+.intro-foot .small{padding:6px 12px;font-size:14px}
 .select-card h1{font-size:38px;margin-bottom:16px;color:var(--title)}
 .stage-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-bottom:16px}
 .stage-btn{text-align:left;padding:14px;display:flex;flex-direction:column;gap:4px;min-height:110px;border-width:3px;box-shadow:0 5px 0 var(--btn-line)}
@@ -180,10 +205,55 @@ h1,h2{margin:0;letter-spacing:.01em}
 .rotate{display:none;position:fixed;inset:0;z-index:50;background:var(--page);color:var(--ink);align-items:center;justify-content:center;text-align:center;padding:24px;font-family:var(--display);font-size:22px;line-height:1.5}
 .rotate i{display:block;font-style:normal;font-size:64px;animation:turn 1.6s ease-in-out infinite}
 @keyframes turn{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+
+/* ── 할매 얼굴 캠 (재생 중 오른쪽 아래) ── */
+.facecam{position:absolute;right:12px;bottom:140px;width:240px;height:180px;border:4px solid var(--gold);border-radius:14px;pointer-events:none;
+  box-shadow:0 6px 18px var(--panel-shadow),inset 0 0 0 2px rgba(0,0,0,.25);opacity:0;transform:scale(.85) translateY(10px);transform-origin:100% 100%;
+  transition:opacity .25s,transform .3s cubic-bezier(.3,1.6,.5,1),border-color .25s;overflow:hidden}
+.facecam.on{opacity:1;transform:none}
+.facecam .fc-rec{position:absolute;left:8px;top:6px;font:700 11px/1 var(--display);color:#fff;background:rgba(0,0,0,.45);border-radius:999px;padding:3px 7px 3px 18px}
+.facecam .fc-rec::before{content:'';position:absolute;left:6px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#ff3b30;animation:recBlink 1s steps(2) infinite}
+.facecam .fc-name{position:absolute;right:8px;top:6px;font:12px/1 var(--display);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7)}
+.facecam b{position:absolute;left:8px;bottom:7px;font:15px/1 var(--display);color:var(--accent-ink);background:var(--go);border-radius:999px;padding:4px 12px;white-space:nowrap;transition:background .2s}
+.facecam .fc-noise{position:absolute;inset:0;opacity:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.18) 0 2px,transparent 2px 5px);mix-blend-mode:overlay}
+.facecam[data-mood=stir] b{background:var(--gold);color:#3a2a00}
+.facecam[data-mood=warn]{border-color:#ff9a3c}.facecam[data-mood=warn] b{background:#ff9a3c;color:#3a1a00;animation:pop .3s}
+.facecam[data-mood=hot],.facecam[data-mood=wake]{border-color:var(--accent);animation:fcBeat .55s ease-in-out infinite}
+.facecam[data-mood=hot] b,.facecam[data-mood=wake] b{background:var(--accent)}
+.facecam[data-mood=hot] .fc-noise,.facecam[data-mood=wake] .fc-noise{opacity:1;animation:fcNoise .25s steps(3) infinite}
+@keyframes recBlink{50%{opacity:0}}
+@keyframes fcBeat{0%,100%{transform:scale(1)}30%{transform:scale(1.045)}}
+@keyframes fcNoise{0%{background-position:0 0}100%{background-position:0 15px}}
+@keyframes pop{0%{transform:scale(1.4)}100%{transform:scale(1)}}
+
+/* ── 컷씬: 위아래 검은 띠, 자막, 번쩍 ── */
+.cut{position:fixed;inset:0;z-index:30;cursor:pointer}
+.cut .cbar{position:absolute;left:0;right:0;height:12vh;background:#05070f;transition:transform .35s cubic-bezier(.2,.9,.3,1)}
+.cut .cbar.top{top:0;transform:translateY(-100%)}
+.cut .cbar.bot{bottom:0;transform:translateY(100%);display:flex;align-items:center;justify-content:center}
+.cut.on .cbar{transform:none}
+.cut #cut-line{margin:0;font:clamp(20px,3.2vw,34px)/1.2 var(--display);color:#fff8e8;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .25s;text-align:center;padding:0 16px}
+.cut.talk #cut-line{opacity:1;transform:none}
+.cut #cut-line b{display:inline-block;margin-right:12px;font-size:.62em;vertical-align:middle;color:#16296a;background:var(--gold);border-radius:6px;padding:3px 9px}
+.cut.angry #cut-line{color:#ffd23f;font-size:clamp(22px,3.8vw,40px);letter-spacing:.02em}
+.cut.angry #cut-line b{background:var(--accent);color:#fff}
+.cut.angry::after{content:'';position:absolute;inset:12vh 0;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg at 50% 45%,rgba(255,255,255,.0) 0 5deg,rgba(255,255,255,.28) 5deg 6deg);
+  -webkit-mask:radial-gradient(ellipse at 50% 45%,transparent 35%,#000 75%);mask:radial-gradient(ellipse at 50% 45%,transparent 35%,#000 75%);animation:lines .18s steps(2) infinite}
+@keyframes lines{50%{transform:rotate(3deg)}}
+.cut-skip{position:absolute;right:16px;bottom:calc(12vh + 10px);font:13px/1 var(--display);color:#fff;background:rgba(0,0,0,.45);border-radius:999px;padding:6px 12px;opacity:0;transition:opacity .3s .6s}
+.cut.on:not(.angry) .cut-skip{opacity:.85}
+.flash{position:fixed;inset:0;z-index:29;background:#fff;opacity:0;pointer-events:none}
+.flash.on{animation:flash .28s ease-out}
+@keyframes flash{0%{opacity:.85}100%{opacity:0}}
+body.cutting #hud>*{opacity:0!important;pointer-events:none!important}
+
 @media (orientation:portrait) and (max-width:760px){.rotate{display:flex}}
 
 /* 휴대폰 가로·낮은 화면: HUD를 얇게 */
 @media (max-height:520px){
+  .facecam{border-width:3px;border-radius:10px}.facecam .fc-name{display:none}.facecam b{font-size:12px;padding:3px 7px;bottom:4px;left:5px}
+  .cut .cbar{height:13vh}.cut-skip{bottom:calc(13vh + 6px)}
   :root{--hud-pad:6px;--r:12px}
   .brief{max-width:min(360px,42vw);padding:6px 10px}
   .brief-head b{font-size:17px}
@@ -218,8 +288,13 @@ h1,h2{margin:0;letter-spacing:.01em}
   #result-msg{display:none}
   .score{margin:2px 0 6px}.score span{font-size:12px;padding:1px 8px}
   .result-card .row button{padding:6px 14px}
-  .pic{width:110px;height:150px;background-size:690px auto;background-position-y:-30px}
-  .pic.a{background-position-x:-28px}.pic.c{background-position-x:-343px}
-  .title-card h1{font-size:40px}.lead{margin:4px 0 10px}
+  #title.intro{padding:12px 20px}
+  .intro-card{width:min(470px,60vw)}
+  .logo{font-size:40px}.tagline{display:none}.intro .kicker{font-size:12px;margin-bottom:6px;padding:3px 10px}
+  .pick{gap:10px;margin-top:12px}.pic{display:none}
+  .halmae-card{height:92px;justify-content:center;padding:8px}.halmae-card b{font-size:16px}.halmae-card em{display:none}
+  .halmae-card[aria-checked=true]::after{font-size:11px}
+  .start-btn{margin-top:14px;font-size:18px;padding:11px 22px}
+  .intro-foot{bottom:6px}.intro-foot .small{padding:4px 10px;font-size:12px}
   .stage-btn{min-height:80px;padding:10px}
 }
