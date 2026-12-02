@@ -18,6 +18,26 @@ export function quatOf(rot) { // y축 회전 사원수
   return { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) };
 }
 
+// 장애물의 바닥 사각형 반폭(hx, hz)과 높이
+export function obstacleRect(o) {
+  if (o.kind === 'tree') return { hx: .22, hz: .22, r: .2, h: 2.2 };
+  if (o.kind === 'wood') return o.axis === 'z' ? { hx: .25, hz: .55, h: .55 } : { hx: .55, hz: .25, h: .55 };
+  const L = (o.len || 2) / 2; // wall
+  return o.axis === 'z' ? { hx: .16, hz: L, h: .7 } : { hx: L, hz: .16, h: .7 };
+}
+// 선분과 축 정렬 사각형의 교차 (Liang–Barsky)
+function segRect(x1, z1, x2, z2, minX, maxX, minZ, maxZ) {
+  let t0 = 0, t1 = 1;
+  const dx = x2 - x1, dz = z2 - z1;
+  for (const [p, q] of [[-dx, x1 - minX], [dx, maxX - x1], [-dz, z1 - minZ], [dz, maxZ - z1]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+    else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return t0 < t1 && t1 > .02 && t0 < .98;
+}
+
 const WIND_AREA = { pants: TUNE.pantsArea, darai: 1, gomusin: .1 };
 const len2 = (x, z) => Math.sqrt(x * x + z * z);
 
@@ -69,10 +89,29 @@ export function createSim(stage, placements) {
     collider(RAPIER.ColliderDesc.cylinder(.03, stage.basket.r).setTranslation(stage.basket.x, .03, stage.basket.z), fixed(basket, 0, 0, 0), basket);
   }
 
+  // 고정 장애물 (감나무, 장작더미, 돌담)
+  const obstacles = (stage.obstacles || []).map(o => ({ ...o, ...obstacleRect(o) }));
+  for (const o of obstacles) {
+    const ent = { kind: 'obstacle', type: o.kind };
+    const b = fixed(ent, o.x, 0, o.z);
+    if (o.kind === 'tree') collider(RAPIER.ColliderDesc.cylinder(o.h / 2, o.r).setTranslation(0, o.h / 2, 0), b, ent);
+    else collider(RAPIER.ColliderDesc.cuboid(o.hx, o.h / 2, o.hz).setTranslation(0, o.h / 2, 0).setFriction(.7), b, ent);
+  }
+  // xz 선분이 장애물 사각형을 지나는지 (바람·소리 가림)
+  function blocked(x1, z1, x2, z2, y, kinds) {
+    for (const o of obstacles) {
+      if (kinds && !kinds.includes(o.kind)) continue;
+      if (y != null && y > o.h + .05) continue;
+      if (segRect(x1, z1, x2, z2, o.x - o.hx, o.x + o.hx, o.z - o.hz, o.z + o.hz)) return true;
+    }
+    return false;
+  }
+
   // 소품
   placements.forEach((p, i) => {
     const def = PROPS[p.type];
-    const e = { id: i, kind: 'prop', type: p.type, p, def, covered: 0, cooldown: 0, active: false, tag: p.tag, fixedProp: !!p.fixed };
+    const e = { id: i, kind: 'prop', type: p.type, p, def, covered: 0, cooldown: 0, active: false, tag: p.tag, fixedProp: !!p.fixed,
+      throwPower: def.throwable ? (p.throwPower | 0) : 0, throwAt: +p.throwAt || 0 };
     const q = quatOf(p.rot);
     switch (p.type) {
       case 'fan': {
@@ -121,6 +160,16 @@ export function createSim(stage, placements) {
         collider(RAPIER.ColliderDesc.cuboid(.79, .42, .59).setTranslation(.04, .42, .01), b, e);
         break;
       }
+      case 'dosirak': {
+        e.body = dynamic(e, p.x, .09, p.z, p.rot, .1);
+        collider(RAPIER.ColliderDesc.cuboid(.17, .08, .12).setTranslation(0, -.01, 0).setMass(.5).setFriction(.6).setRestitution(.25), e.body, e);
+        break;
+      }
+      case 'bowl': {
+        e.body = dynamic(e, p.x, .1, p.z, p.rot, .1);
+        collider(RAPIER.ColliderDesc.cuboid(.2, .09, .2).setTranslation(0, -.01, 0).setMass(.6).setFriction(.6), e.body, e);
+        break;
+      }
       case 'cooker': {
         e.body = dynamic(e, p.x, 0, p.z, p.rot, .5);
         collider(RAPIER.ColliderDesc.cuboid(.2, .2, .17).setTranslation(0, .2, 0).setMass(3).setFriction(.9), e.body, e);
@@ -132,7 +181,7 @@ export function createSim(stage, placements) {
   const movers = () => {
     const out = [];
     for (const e of ents) {
-      if (e.body) out.push(e);
+      if (e.body && !e.broken) out.push(e);
       if (e.pants && !e.pants.pinned && !e.pants.stuck) out.push(e.pants);
     }
     return out;
@@ -148,7 +197,8 @@ export function createSim(stage, placements) {
   }
   function noise(src, amount, x, z) {
     if (S.result) return;
-    const cover = src && src.covered ? .5 : 1;
+    let cover = src && src.covered ? .5 : 1;
+    if (blocked(x, z, HALMAE_HEAD.x, HALMAE_HEAD.z, null, ['wall'])) cover *= TUNE.wallMuffle; // 돌담 너머 소리는 줄어요
     const d = len2(x - HALMAE_HEAD.x, z - HALMAE_HEAD.z);
     const f = d <= TUNE.noiseNear ? 1 : d >= TUNE.noiseFar ? TUNE.noiseFarFactor
       : 1 - (1 - TUNE.noiseFarFactor) * (d - TUNE.noiseNear) / (TUNE.noiseFar - TUNE.noiseNear);
@@ -281,6 +331,16 @@ export function createSim(stage, placements) {
           if (e.cooldown <= 0) { e.cooldown = .5; activate(e); const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'thud', id: e.id }); }
           break;
         case 'jangdok': if (speed >= TUNE.jangdokBreak) breakJar(e); else rattle(e); break;
+        case 'dosirak':
+          if (speed >= TUNE.clangMin && e.cooldown <= 0) { e.cooldown = .4; activate(e); const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'clang', id: e.id }); }
+          break;
+        case 'bowl':
+          if (speed >= TUNE.shatterMin && !e.broken) {
+            e.broken = true; activate(e); const c = center(e);
+            noise(e, e.def.noise, c.x, c.z); emit({ kind: 'shatter', id: e.id, x: c.x, z: c.z });
+            e.body.setEnabled(false);
+          }
+          break;
         case 'halmae':
           if (e.cooldown <= 0) { e.cooldown = 1; noise(e, 25, HALMAE_HEAD.x, HALMAE_HEAD.z); emit({ kind: 'bump-halmae' }); }
           break;
@@ -294,6 +354,15 @@ export function createSim(stage, placements) {
     const t = S.t;
     // 시작할 때 켜지는 선풍기
     if (t === 0) for (const e of ents) if (e.type === 'fan' && e.mode === 'on') turnOnFan(e);
+    // 예약 던지기: 정한 시각에 손이 물건을 던져요
+    for (const e of ents) {
+      if (!e.throwPower || e.thrown || e.broken || t + 1e-9 < e.throwAt) continue;
+      e.thrown = true; e.airborne = true;
+      const [dx, dz] = DIRS[e.p.rot], h = TUNE.throwSpeed[e.throwPower];
+      e.body.setLinvel({ x: dx * h, y: TUNE.throwUp, z: dz * h }, true);
+      activate(e);
+      emit({ kind: 'throw', id: e.id });
+    }
 
     const all = movers();
     // 바람
@@ -311,6 +380,7 @@ export function createSim(stage, placements) {
         const rx = c.x - ox, rz = c.z - oz, d = len2(rx, rz);
         if (d > TUNE.windRange || d < .05 || c.y > TUNE.windTop) continue;
         if ((rx * dx + rz * dz) / d < TUNE.windCos) continue;
+        if (blocked(ox, oz, c.x, c.z, c.y)) continue; // 장애물 뒤로는 바람이 안 가요
         if (m.pinned) {
           m.exposure += DT;
           if (m.exposure >= TUNE.releaseExposure) release(m, dx * 2.2, dz * 2.2, 1.6);

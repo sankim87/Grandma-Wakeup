@@ -3,7 +3,7 @@ import { STAGES } from '../src/stages.js';
 await initPhysics();
 const [sid, json] = [ +process.argv[2], process.argv[3] ];
 const stage = STAGES[sid - 1];
-const variants = JSON.parse(json);
+const variants = (new Function("return (" + json + ")"))();
 for (const props of variants) {
   const sim = createSim(stage, [...stage.fixtures.map(f => ({ ...f, fixed: true })), ...props]);
   while (!sim.result) sim.step();

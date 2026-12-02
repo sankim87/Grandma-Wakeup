@@ -29,6 +29,7 @@ export async function createPropAsset(type) {
   const mod = await loadPropModule(type);
   return mod[def.fn]({ ...def.opts, idle: false });
 }
+export const assetBase = () => base;
 export const thumbUrl = type => `${base}sets/country-yard/renders/${PROPS[type].asset}-model.webp`;
 export const halmaeSheetUrl = () => `${base}characters/halmae/renders/halmae-turnaround.webp`;
 export async function loadHalmaeModule() { return import(`${base}characters/halmae/halmae.js`); }

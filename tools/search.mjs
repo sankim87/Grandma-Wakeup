@@ -1,0 +1,15 @@
+// 사용: node tools/search.mjs <스테이지> <후보 생성 JS 식>  — 성공하는 배치를 찾아 출력해요(조율용).
+import { initPhysics, createSim } from '../src/sim.js';
+import { STAGES } from '../src/stages.js';
+await initPhysics();
+const stage = STAGES[+process.argv[2] - 1];
+const gen = new Function('return (' + process.argv[3] + ')')();
+let n = 0, ok = 0;
+for (const props of gen) {
+  n++;
+  const sim = createSim(stage, [...stage.fixtures.map(f => ({ ...f, fixed: true })), ...props]);
+  while (!sim.result) sim.step();
+  if (sim.result.ok) { ok++; if (ok <= 12) console.log('OK', sim.result.t.toFixed(1), 'g', sim.maxGauge.toFixed(0), sim.stats().order.join('>'), JSON.stringify(props)); }
+  sim.dispose();
+}
+console.log(`${ok}/${n} ok`);
