@@ -98,13 +98,29 @@ export const STAGES = [
     star3: { kind: 'noWrong', text: '틀린 그릇을 한 번도 안 열어요' },
     hint: '잠꼬대에서 "아닌 곳" 두 군데를 지우세요. 자개함은 부딪히면, 쌀통은 파란 레버를 치면, 장독은 약하게 맞히면 열려요. 장독을 세게 맞히면 깨져요.',
   },
+  {
+    id: 8, time: 'afternoon', chapter: 2, name: '철수의 장난', goal: 'sabotage',
+    brief: '옆집 철수가 장치를 깔아 뒀어요. 그대로 두면 리어카가 놋주발을 마당에 내던져 "쨍그랑!" 해요. 딱 1수로 고쳐서 놋주발을 소쿠리에 넣어요.',
+    learn: '1수는 소품 1개 놓기, 또는 철수 장치 1개 옮기기·돌리기예요. 재생해서 장치가 어떻게 움직이는지 먼저 보세요.',
+    unlock: [], limit: 16, hands: 0, moves: 1,
+    basket: { x: 1.7, z: 2.1, r: .5 },
+    fixtures: [
+      { type: 'fan', x: -1.8, z: 2.3, rot: 4, opt: 'on', rig: true },
+      { type: 'darai', x: -1.8, z: 1.35, rot: 0, rig: true },
+      { type: 'bike', x: -1.8, z: .4, rot: 0, rig: true },
+      { type: 'cart', x: -.5, z: .4, rot: 2, rig: true },
+      { type: 'bowl', x: 1.0, z: .4, rot: 0, rig: true, tag: 'goal' },
+      { type: 'gate', x: -4.15, z: .4, rot: 2, rig: true },
+    ],
+    star3: { kind: 'maxGauge', below: 30, text: '할매 잠 게이지가 30을 넘지 않아요' },
+    hint: '장치를 멈추지 말고, 마지막 한 칸의 방향만 바꿔 보세요. 리어카를 돌리면 손잡이 끝의 놋주발도 같이 돌아요. 놋주발이 떨어지는 길에 호족반을 두어도 돼요.',
+  },
 ];
 
 // 장(chapter) 이름. 낮잠 지도에서 장마다 칸을 나눠요.
 export const CHAPTERS = { 1: '1장 마당 낮잠', 2: '2장 뒤뜰과 대문' };
 // 아직 만들지 않은 판. 낮잠 지도에 잠긴 카드로 미리 보여 줘요.
 export const COMING = [
-  { id: 8, chapter: 2, name: '철수의 장난', goal: 'sabotage' },
   { id: 9, chapter: 2, name: '할배 자장가', goal: 'melody' },
 ];
 
@@ -115,6 +131,8 @@ export const CLUES = {
   jangdok: ['젤 쪼맨한 놈한테 맡겼다…', '반짝이는 데는 도둑이 먼저 본다…', '쌀통은 손주가 맨날 연다…'],
 };
 export const LINES = {
+  chulsoo: '철수 이노무 시끼… 또 무슨 짓을…',
+  shattered: '내 놋주발! 시집올 때 가 온 긴데,\n이 철수 이노무 시끼!',
   wrongBox: ['누가 내 함 뒤지노…!', '거는 아이다… 음냐…', '어데 손대노… 드르렁…'],
   sleep: ['드르렁… 퓨우…'],
   talk: { A: '음냐… 이 바람막이\n오만 원 아이다…', C: '음냐… 고추 다 땄나…', both: '음냐… 우리 강새이\n밥 뭇나…' },

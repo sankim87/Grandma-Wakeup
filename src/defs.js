@@ -92,6 +92,25 @@ export const PROPS = {
     output: '"삐이익" 3초. 거의 누구라도 깨는 소리예요. 몸빼로 덮으면 절반이 돼요',
     noise: 45, footprint: [[0, 0, .35], [.38, 0, .25]],
   },
+  // 8판 철수 장치. 서랍에는 없고, 판에 처음부터 놓여 있어요.
+  bike: {
+    name: '짐자전거', asset: 'cargo-bike', fn: 'createCargoBike', opts: {},
+    input: '무언가 세게 부딪히면 쓰러져요',
+    output: '짐받이의 막걸리 말통 2개가 앞뒤로 굴러가요',
+    noise: 10, footprint: [[-.55, 0, .3], [.35, 0, .3]],
+  },
+  cart: {
+    name: '리어카', asset: 'handcart', fn: 'createHandcart', opts: {},
+    input: '짐칸 뒤에 무거운 물건(말통)이 부딪히면',
+    output: '손잡이가 확 솟아서 손잡이 끝에 놓인 물건을 앞으로 던져요',
+    noise: 6, footprint: [[0, -.1, .55], [0, .85, .22]],
+  },
+  gate: {
+    name: '철대문', proc: true,
+    input: '무언가 부딪히면',
+    output: '"쾅!" 하고 울려요',
+    noise: 25, footprint: [[0, 0, .35]],
+  },
 };
 
 // 고정 건물 장치예요. 판의 stages.js buildings에 놓고, 플레이어는 옮길 수 없어요.
@@ -121,7 +140,7 @@ export const MATERIALS = {
 };
 export const PROP_MATERIAL = {
   fan: 'metal', mompe: 'cloth', speaker: 'metal', gomusin: 'rubber', popper: 'metal',
-  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic',
+  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic', bike: 'metal', cart: 'metal', gate: 'metal', jug: 'plastic',
 };
 
 export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban'];
@@ -146,4 +165,6 @@ export const TUNE = {
   kickUp: 4.6, kickForward: 1.5, kickCooldown: .6, // 호족반이 튕기는 세기
   pumpMass: .4, pumpHard: 3, pumpStroke: 1.4, waterTime: 2, waterReach: 1.8, waterRadius: .5,
   whistleTime: 3, whistleNoise: 110, // 주전자 소리는 거리와 상관없이 할매를 깨워요. 몸빼로 덮으면 55예요
+  // 8판: 말통이 굴러가는 속도(앞, 뒤), 리어카가 던지는 속도와 손잡이 끝에서 집는 거리
+  jugFwd: 4.4, jugBack: 4.2, jugMass: 2, flingUp: 3.5, flingFwd: 1.4, flingReach: .42, cartHandle: 1.5,
 };
