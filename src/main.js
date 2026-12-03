@@ -8,7 +8,7 @@ import { STAGES, CHAPTERS, COMING, YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE, L
 import * as A from './assets.js';
 import * as audio from './audio.js';
 import { THEMES, THEME_ORDER, DEFAULT_THEME } from './themes.js';
-import { ICONS } from './icons.js';
+import { ICONS, UI, FACES_SVG } from './icons.js';
 import { createAmbient } from './ambient.js';
 
 const $ = id => document.getElementById(id);
@@ -88,12 +88,19 @@ function applyQuality(level) {
   syncQualityButton();
 }
 function syncQualityButton() {
-  const label = `화질 ${QUALITY_NAMES[quality.level]}`;
-  for (const id of ['quality', 'quality-select']) { const b = document.getElementById(id); if (!b) continue; b.textContent = label; b.classList.toggle('auto', quality.pref === 'auto'); b.title = quality.pref === 'auto' ? '자동: 느리면 저절로 낮춰요. 누르면 낮음 → 보통 → 높음 → 자동' : '누르면 다음 단계로 바꿔요'; }
+  const seg = document.getElementById('set-quality'); if (!seg) return;
+  seg.innerHTML = '';
+  for (const k of ['auto', 'low', 'mid', 'high']) {
+    const b = document.createElement('button'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', quality.pref === k); b.textContent = QUALITY_NAMES[k];
+    b.onclick = () => { setQualityPref(k); audio.sfx('click'); };
+    seg.appendChild(b);
+  }
+  document.getElementById('set-quality-note').textContent = quality.pref === 'auto'
+    ? `지금은 "${QUALITY_NAMES[quality.level]}"로 그려요. 화면이 느리면 저절로 한 단계씩 낮춰요.`
+    : '낮음은 그림자와 바깥 장식을 끄고, 높음은 부드러운 그림자와 선명한 화면을 써요.';
 }
-function cycleQuality() {
-  const order = ['auto', 'low', 'mid', 'high'];
-  quality.pref = order[(order.indexOf(quality.pref) + 1) % order.length];
+function setQualityPref(pref) {
+  quality.pref = pref;
   try { localStorage.setItem(QUALITY_KEY, quality.pref); } catch { /* 기억 못 해도 돼요 */ }
   quality.probe = { t: 0, frames: 0, done: quality.pref !== 'auto' };
   applyQuality(quality.pref === 'auto' ? 'high' : quality.pref);
@@ -1158,7 +1165,7 @@ function updateMeters() {
   $('chain').textContent = `연쇄 ${sim ? sim.chain.length : 0}`;
   const hc = $('hands-chip');
   hc.classList.toggle('hidden', !stage.hands);
-  hc.textContent = `✋ 손 ${handsUsed()} / ${stage.hands || 0}`;
+  hc.innerHTML = `${UI.hand} 손 ${handsUsed()} / ${stage.hands || 0}`;
   setGaugeFace(g);
   $('timer').textContent = `${t.toFixed(1)} / ${stage.limit}초`;
   const ev = $('event-chip');
@@ -1247,7 +1254,7 @@ function selectItem(it) {
   $('throw-power').classList.toggle('hidden', !canThrow);
   $('throw-time').classList.toggle('hidden', !canThrow || !(it.pl.throwPower | 0));
   if (canThrow) {
-    $('throw-power').textContent = `✋ 던지기: ${POWER_NAMES[it.pl.throwPower | 0]}`;
+    $('throw-power').innerHTML = `${UI.hand} 던지기: ${POWER_NAMES[it.pl.throwPower | 0]}`;
     $('throw-power').setAttribute('aria-pressed', (it.pl.throwPower | 0) > 0);
     $('throw-time').textContent = `⏱ ${it.pl.throwAt || 0}초에`;
   }
@@ -1477,6 +1484,8 @@ $('cam-in').onclick = () => nudgeView({ zoom: viewGoal.zoom * 1.25 });
 $('cam-out').onclick = () => nudgeView({ zoom: viewGoal.zoom / 1.25 });
 $('cam-home').onclick = () => resetView();
 addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (!$('settings').classList.contains('hidden')) closeSettings(); else if (!cut.on && $('loading').classList.contains('hidden')) openSettings(); e.preventDefault(); return; }
+  if (!$('settings').classList.contains('hidden')) return;
   if (cut.on) { skipCut(); e.preventDefault(); return; }
   if (e.target.closest?.('input,textarea')) return;
   if (e.code === 'Space' && !$('hud').classList.contains('hidden') && $('result').classList.contains('hidden')) { e.preventDefault(); togglePlay(); }
@@ -1496,10 +1505,57 @@ addEventListener('keydown', e => {
 $('play').onclick = () => togglePlay();
 $('speed').onclick = () => { speed = speed === 1 ? 2 : 1; $('speed').setAttribute('aria-pressed', speed === 2); };
 $('clear').onclick = () => { if (mode !== 'edit') return; for (const it of items.filter(i => !i.fixed)) removeItem(it); selectItem(null); saveLayout(); audio.sfx('remove'); };
-$('mute').onclick = () => { audio.setMuted(!audio.isMuted()); syncMute(); };
-$('quality').onclick = $('quality-select').onclick = () => { audio.sfx('rec'); cycleQuality(); };
-syncQualityButton();
-function syncMute() { const m = audio.isMuted(); $('mute').textContent = m ? '소리 끔' : '소리 켬'; $('mute').setAttribute('aria-pressed', m); $('title-mute').textContent = m ? '🔇 소리 끔' : '🔊 소리 켬'; $('title-mute').setAttribute('aria-pressed', m); }
+function syncMute() {
+  const m = audio.isMuted();
+  $('title-mute').innerHTML = m ? UI.mute : UI.sound; $('title-mute').setAttribute('aria-pressed', m); $('title-mute').title = m ? '소리 꺼짐' : '소리 켜짐';
+  $('set-mute').textContent = m ? '끔' : '켬'; $('set-mute').setAttribute('aria-pressed', !m);
+}
+// ── 설정 ──
+const PREFS_KEY = 'gw-prefs';
+const prefs = { shake: true, chainCam: true };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch { /* 기억 못 해도 돼요 */ }
+const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* 무시 */ } };
+let paused = false; // 재생 중에 설정을 열면 시뮬레이션을 잠깐 멈춰요
+function syncToggle(id, on) { $(id).setAttribute('aria-pressed', on); $(id).textContent = on ? '켬' : '끔'; }
+function renderThemeRow() {
+  const tr = $('theme-row'); tr.innerHTML = '';
+  for (const k of THEME_ORDER) {
+    const b = document.createElement('button'); b.className = 'theme-btn'; b.setAttribute('aria-pressed', k === theme);
+    b.innerHTML = `<i>${THEMES[k].chips.slice(0, 4).map(c => `<s style="background:${c}"></s>`).join('')}</i>${THEMES[k].name}`;
+    b.onclick = () => { applyTheme(k); save.theme = k; writeSave(); audio.sfx('click'); renderThemeRow(); };
+    tr.appendChild(b);
+  }
+}
+function setTab(name) {
+  document.querySelectorAll('.set-tabs [role=tab]').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === name));
+  document.querySelectorAll('.set-pane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== name));
+}
+function openSettings(tab) {
+  audio.unlockAudio();
+  const v = audio.getVolume();
+  $('set-music').value = Math.round(v.music * 100); $('set-music-v').textContent = $('set-music').value;
+  $('set-sfx').value = Math.round(v.sfx * 100); $('set-sfx-v').textContent = $('set-sfx').value;
+  syncMute(); syncQualityButton(); syncToggle('set-shake', prefs.shake); syncToggle('set-chaincam', prefs.chainCam); renderThemeRow();
+  if (tab) setTab(tab);
+  paused = mode === 'play';
+  $('settings').classList.remove('hidden'); audio.sfx('click');
+  $('set-done').textContent = paused ? '이어서 재생' : '닫기';
+  setTimeout(() => $('set-done').focus(), 30);
+}
+function closeSettings() { if ($('settings').classList.contains('hidden')) return; $('settings').classList.add('hidden'); paused = false; clock.update(); audio.sfx('click'); }
+document.querySelectorAll('.set-tabs [role=tab]').forEach(t => { t.onclick = () => { setTab(t.dataset.tab); audio.sfx('click'); }; });
+$('set-close').innerHTML = UI.close; $('set-close').onclick = closeSettings; $('set-done').onclick = closeSettings;
+$('settings').addEventListener('pointerdown', e => { if (e.target === $('settings')) closeSettings(); });
+$('set-mute').onclick = () => { audio.setMuted(!audio.isMuted()); syncMute(); };
+$('set-music').oninput = () => { audio.setVolume('music', $('set-music').value / 100); $('set-music-v').textContent = $('set-music').value; };
+$('set-sfx').oninput = () => { audio.setVolume('sfx', $('set-sfx').value / 100); $('set-sfx-v').textContent = $('set-sfx').value; };
+$('set-sfx').onchange = () => audio.sfx('clang', null, .6);
+$('set-shake').onclick = () => { prefs.shake = !prefs.shake; savePrefs(); syncToggle('set-shake', prefs.shake); };
+$('set-chaincam').onclick = () => { prefs.chainCam = !prefs.chainCam; savePrefs(); syncToggle('set-chaincam', prefs.chainCam); };
+for (const id of ['title-settings', 'select-settings']) { $(id).insertAdjacentHTML('afterbegin', UI.gear); $(id).onclick = () => openSettings(); }
+$('hud-settings').innerHTML = UI.gear; $('hud-settings').onclick = () => openSettings();
+$('menu').innerHTML = UI.map;
+$('rot-left').innerHTML = UI.rotL; $('rot-right').innerHTML = UI.rotR;
 syncMute();
 $('hint-btn').onclick = () => { const h = $('stage-hint'); h.classList.toggle('hidden'); $('hint-btn').textContent = h.classList.contains('hidden') ? '힌트 보기' : '힌트 숨기기'; };
 $('menu').onclick = () => { stopPlay(true); showSelect(); };
@@ -1521,12 +1577,15 @@ function startPlay() {
   for (const v of buildingVis) v.overlay.visible = false;
   halmae.say('');
   setPip(true); updatePip(0);
+  document.body.classList.add('playing');
+  { const c = $('clap'); c.classList.remove('on'); void c.offsetWidth; c.classList.add('on'); clearTimeout(startPlay.t); startPlay.t = setTimeout(() => c.classList.remove('on'), 900); }
   audio.sfx('start'); audio.setTempo(120);
   updatePlayButton();
 }
 function stopPlay(silent) {
   if (sim) { sim.dispose(); sim = null; }
   if (mode === 'play' || mode === 'result') mode = 'edit';
+  document.body.classList.remove('playing');
   $('result').classList.add('hidden');
   for (const it of items) {
     applyPose(it); it.inner.position.set(0, 0, 0);
@@ -1729,19 +1788,19 @@ function showCombo(n, name) {
   clearTimeout(comboTimer); comboTimer = setTimeout(() => el.classList.remove('on'), 1100);
 }
 let shake = 0;
-function shakeScreen(amount) { shake = Math.max(shake, amount); }
+function shakeScreen(amount) { if (prefs.shake) shake = Math.max(shake, amount); }
 function showBanner() {
   const el = $('banner');
   const fresh = stage.unlock.map(t => PROPS[t].name).join(', ');
   el.innerHTML = `<small>${stage.id}판</small><b>${stage.name}</b><p>${stage.brief}</p>` +
-    `<div class="banner-tags">${fresh ? `<span>새 소품: ${fresh}</span>` : ''}${stage.hands ? `<span>✋ 던지기 ${stage.hands}번</span>` : ''}${(stage.obstacles || []).length ? `<span>고정 장애물 ${stage.obstacles.length}개</span>` : ''}</div>`;
+    `<div class="banner-tags">${fresh ? `<span>새 소품: ${fresh}</span>` : ''}${stage.hands ? `<span>${UI.hand} 던지기 ${stage.hands}번</span>` : ''}${(stage.obstacles || []).length ? `<span>고정 장애물 ${stage.obstacles.length}개</span>` : ''}</div>`;
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   clearTimeout(showBanner.t); showBanner.t = setTimeout(() => el.classList.remove('on'), 2600);
 }
-const FACES = [[99.95, '😫'], [90, '😡'], [60, '😠'], [30, '😪'], [0, '😴']];
+const FACES = [[99.95, 'wake'], [90, 'hot'], [60, 'warn'], [30, 'stir'], [0, 'calm']];
 function setGaugeFace(g) {
   const f = FACES.find(([v]) => g >= v)[1], el = $('gauge-face');
-  if (el.textContent !== f) el.textContent = f;
+  if (el.dataset.f !== f) { el.dataset.f = f; el.innerHTML = FACES_SVG[f]; }
   document.querySelector('.meters').classList.toggle('shaky', g >= 60 && g < 99.95);
   if (mode === 'play') setCrisis(g >= 90 && g < 99.95);
   updatePip(g);
@@ -1861,7 +1920,7 @@ function tickNearMiss() {
 // 연쇄가 이어지면 카메라가 방금 움직인 소품 쪽으로 부드럽게 따라가요. 1.4초 동안 다음 연쇄가 없으면 원래 시점으로 돌아와요.
 const chainCam = { last: 0, endT: 0 };
 function chainCamTo(it) {
-  if (!it || cut.on || crisis || mode !== 'play') return;
+  if (!it || cut.on || crisis || mode !== 'play' || !prefs.chainCam) return;
   const now = sim ? sim.t : 0; // 시뮬레이션 시각 기준이라 느린 기기나 슬로모션에서도 박자가 같아요
   chainCam.endT = now + 1.4;
   if (chainCam.last && now - chainCam.last < .35) return;
@@ -1995,12 +2054,13 @@ $('result-next').onclick = async () => {
 // ── 화면 전환 ──
 // 스테이지 카드마다 목표 아이콘과 한 줄 목표를 붙여요.
 const STAGE_LOOK = {
-  basket: { icon: '🧺', goal: '몸빼 → 소쿠리' },
-  stone: { icon: '👟', goal: '고무신 → 댓돌' },
-  broadcast: { icon: '📢', goal: '방송 끝까지 잠 지키기' },
-  eave: { icon: '🌧️', goal: '빨래·고무신 → 처마 밑' },
-  wake: { icon: '💥', goal: '뻥튀기로 할매 깨우기' },
-  defuse: { icon: '🫖', goal: '주전자 끓기 전 불 끄기' },
+  basket: { goal: '몸빼 → 소쿠리' },
+  stone: { goal: '고무신 → 댓돌' },
+  broadcast: { goal: '방송 끝까지 잠 지키기' },
+  eave: { goal: '빨래·고무신 → 처마 밑' },
+  wake: { goal: '뻥튀기로 할매 깨우기' },
+  defuse: { goal: '주전자 끓기 전 불 끄기' },
+  find: { goal: '잠꼬대 듣고 가락지 찾기' },
 };
 let selChapter = null;
 function showSelect() {
@@ -2017,7 +2077,7 @@ function showSelect() {
   for (const c of chs) {
     const st = STAGES.filter(x => (x.chapter || 1) === c), got = st.reduce((n, x) => n + (save.stars[x.id] || []).length, 0);
     const t = document.createElement('button'); t.className = 'ch-tab'; t.setAttribute('aria-pressed', c === selChapter); t.disabled = !openCh(c);
-    t.innerHTML = `${openCh(c) ? '' : '🔒 '}${CHAPTERS[c] || c + '장'} <small>★ ${got}/${st.length * 3}</small>`;
+    t.innerHTML = `${openCh(c) ? '' : '<i class="ch-lock">' + ICONS.lock + '</i>'}${CHAPTERS[c] || c + '장'} <small>★ ${got}/${st.length * 3}</small>`;
     t.onclick = () => { selChapter = c; audio.sfx('click'); showSelect(); };
     tabs.appendChild(t);
   }
@@ -2049,13 +2109,6 @@ function showSelect() {
     list.appendChild(b);
   }
   $('star-total').innerHTML = `<i>★</i> ${total} <small>/ ${STAGES.length * 3}</small>`;
-  const tr = $('theme-row'); tr.innerHTML = '';
-  for (const k of THEME_ORDER) {
-    const b = document.createElement('button'); b.className = 'theme-btn'; b.setAttribute('aria-pressed', k === theme);
-    b.innerHTML = `<i>${THEMES[k].chips.slice(0, 4).map(c => `<s style="background:${c}"></s>`).join('')}</i>${THEMES[k].name}`;
-    b.onclick = () => { applyTheme(k); save.theme = k; writeSave(); audio.sfx('click'); showSelect(); };
-    tr.appendChild(b);
-  }
   $('select').classList.remove('hidden');
 }
 // ── 인트로 화면 ──
@@ -2109,7 +2162,7 @@ function frame() {
   probeQuality(rawDt);
   if (quality.level === 'mid') renderer.shadowMap.needsUpdate = (quality.tick = (quality.tick || 0) + 1) % 2 === 0;
   if (window.__freeze) { tickCamera(dt); placeBubble(); renderer.render(scene, camera); if (pip.on && halmae) renderPip(0); requestAnimationFrame(frame); return; } // 시안 캡처용 정지
-  if (mode === 'play' && sim) {
+  if (mode === 'play' && sim && !paused) {
     const slow = performance.now() < slowmo.until;
     $('slowmo').classList.toggle('on', slow);
     simAcc += performance.now() < hitStopUntil ? 0 : dt * speed * (slow ? .3 : 1);

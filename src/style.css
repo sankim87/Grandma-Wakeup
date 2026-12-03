@@ -397,3 +397,60 @@ body[data-time="morning"] .grade{opacity:.4;background:radial-gradient(120% 90% 
 body[data-time="afternoon"] .grade{opacity:.38;background:radial-gradient(130% 100% at 95% 10%,rgba(255,200,110,.95),rgba(255,150,70,.55) 55%,rgba(150,90,140,.45))}
 body[data-time="cloudy"] .grade{opacity:.5;mix-blend-mode:multiply;background:linear-gradient(180deg,#8d97ad,#b9bfcc)}
 body[data-time="dusk"] .grade{opacity:.25;background:radial-gradient(120% 90% at 0% 40%,rgba(255,140,70,.9),rgba(90,60,140,.6))}
+
+/* ── 10차: 아이콘, 설정 화면, 재생 중 몰입 ── */
+.ui-i{width:20px;height:20px;display:inline-block;vertical-align:-4px;flex:none}
+.with-i{display:inline-flex;align-items:center;gap:6px}
+.icon-btn{display:inline-grid;place-items:center;width:36px;height:34px;padding:0;border-radius:10px}
+.icon-only{display:inline-grid;place-items:center;width:40px;height:36px;padding:0}
+.brief-head b{flex:1}
+.chip .ui-i,.banner-tags .ui-i,.throw .ui-i{width:15px;height:15px;vertical-align:-2px}
+.rotate .ui-i{width:56px;height:56px;display:block;margin:0 auto 8px}
+.face{width:46px;height:46px;font-size:0}
+.face .gface{width:46px;height:46px;display:block}
+.ch-lock .gi{width:16px;height:16px;vertical-align:-3px}
+.intro-foot{display:flex;gap:8px;align-items:center}
+#rot-left,#rot-right{display:inline-grid;place-items:center;min-width:40px}
+
+/* 설정 */
+.set-card{width:min(520px,100%);background:var(--panel);border:2px solid var(--panel-line);border-radius:22px;padding:16px 18px 18px;box-shadow:0 8px 0 var(--panel-shadow),0 20px 50px rgba(0,0,0,.35);color:var(--ink);animation:pop .25s cubic-bezier(.3,1.5,.5,1)}
+@keyframes pop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
+.set-head{display:flex;align-items:center;justify-content:space-between}
+.set-head h1{margin:0;font:28px/1.2 var(--display);color:var(--title)}
+.set-tabs{display:flex;gap:6px;margin:12px 0 10px;background:rgba(0,0,0,.18);border-radius:14px;padding:4px}
+.set-tabs button{flex:1;border:0;background:transparent;box-shadow:none;border-radius:10px;padding:7px 0;color:var(--muted)}
+.set-tabs button[aria-selected="true"]{background:var(--card);color:var(--card-ink);font-weight:700}
+.set-pane{min-height:210px}
+.set-row{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:10px 4px;border-bottom:1px solid rgba(255,255,255,.1);font-size:15px}
+.set-row.col{flex-direction:column;align-items:flex-start}
+.set-row>span{flex:1}
+.set-row input[type=range]{flex:1.4;accent-color:var(--gold)}
+.set-row output{width:34px;text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.toggle{min-width:64px;padding:6px 10px}
+.toggle[aria-pressed="true"]{background:var(--go);border-color:var(--go-d);box-shadow:0 3px 0 var(--go-d)}
+.seg{display:flex;gap:0;border:2px solid var(--panel-line);border-radius:12px;overflow:hidden}
+.seg button{border:0;border-radius:0;box-shadow:none;padding:6px 12px;background:transparent}
+.seg button[aria-checked="true"]{background:var(--gold);color:#3a2412;font-weight:700}
+.set-note{margin:4px 4px 2px;font-size:13px;color:var(--muted)}
+#settings .theme-row{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start;margin:0}
+.keys{width:100%;border-collapse:collapse;font-size:14px}
+.keys th{text-align:left;font-weight:700;padding:7px 8px 7px 2px;white-space:nowrap;color:var(--title);vertical-align:top}
+.keys td{padding:7px 2px;color:var(--ink);border-bottom:1px solid rgba(255,255,255,.08)}
+kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;background:var(--card);color:var(--card-ink);font:12px/1.5 var(--ui);font-weight:700;box-shadow:0 2px 0 rgba(0,0,0,.35);text-align:center}
+#settings .row{margin-top:12px;justify-content:center}
+
+/* 재생 중: 안내판을 접고 서랍과 시점 단추를 물려서 마당을 넓게 보여 줘요 */
+body.playing .brief p,body.playing #hint-btn{display:none}
+body.playing .brief{padding:8px 12px}
+body.playing .drawer{transform:translateY(130%);opacity:0;pointer-events:none}
+.drawer{transition:transform .35s cubic-bezier(.4,0,.2,1),opacity .25s}
+body.playing .cam{opacity:.35;transition:opacity .25s}
+body.playing .cam:hover{opacity:1}
+body.playing #select-tools{display:none}
+.clap{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%) scale(.6);opacity:0;pointer-events:none;text-align:center;z-index:6}
+.clap b{display:block;font:54px/1 var(--display);color:#fff8e8;-webkit-text-stroke:3px #3a2412;paint-order:stroke fill;text-shadow:0 5px 0 #3a2412}
+.clap small{display:inline-block;margin-top:6px;font:18px var(--display);color:#3a2412;background:var(--gold);border-radius:999px;padding:3px 14px}
+.clap.on{animation:clap .9s cubic-bezier(.2,1.5,.4,1) forwards}
+@keyframes clap{0%{opacity:0;transform:translate(-50%,-50%) scale(1.8)}18%{opacity:1;transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(.96)}}
+@media (max-height:500px){.set-card{padding:10px 14px}.set-pane{min-height:150px}.set-row{padding:6px 4px}.clap b{font-size:38px}}
+.intro-foot #title-mute{margin-right:auto}
