@@ -115,6 +115,7 @@ const SYNTH = {
   star: t => tone(out, t, { freq: mtof(88), type: 'triangle', dur: .25, vol: .12 }),
   mumble: t => { [0, .07, .14].forEach((d, i) => tone(out, t + d, { freq: 180 + i * 25, type: 'triangle', dur: .07, vol: .07, slide: 1.15, slideTime: .05 })); },
   grumble: t => { [0, .06, .12, .18].forEach((d, i) => tone(out, t + d, { freq: 150 - i * 12, type: 'sawtooth', dur: .06, vol: .06, slide: .85, slideTime: .05 })); },
+  rice: t => { for (let i = 0; i < 14; i++) noise(out, t + i * .045, { dur: .05, vol: .08 + (i % 3) * .02, type: 'highpass', freq: 3200 + (i % 4) * 400 }); noise(out, t, { dur: .7, vol: .1, freq: 1800, q: .6, attack: .05 }); },
   phew: t => { noise(out, t, { dur: .7, vol: .22, freq: 900, q: .8, sweep: .35, attack: .08 }); tone(out, t + .05, { freq: 520, type: 'triangle', dur: .5, vol: .08, slide: .5, slideTime: .45 }); },
   heartbeat: t => { [0, .18, .7, .88].forEach(d => tone(out, t + d, { freq: 62, dur: .14, vol: .5, slide: .7 })); },
   throw: t => { noise(out, t, { dur: .22, vol: .22, freq: 900, q: .7, sweep: 2.5 }); tone(out, t, { freq: 260, type: 'triangle', dur: .14, vol: .08, slide: 1.8, slideTime: .12 }); },

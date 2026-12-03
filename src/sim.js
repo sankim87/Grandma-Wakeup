@@ -51,7 +51,7 @@ export function createSim(stage, placements) {
   const events = [];
   const S = {
     t: 0, gauge: 0, maxGauge: 0, lastNoise: -99, awake: false, broken: false, popped: false,
-    rattles: 0, chain: [], result: null, events, ents, world, stage, whistled: false, doused: false, buildings: [],
+    rattles: 0, wrong: 0, ring: null, chain: [], result: null, events, ents, world, stage, whistled: false, doused: false, buildings: [],
   };
   const emit = e => events.push({ t: S.t, ...e });
   const EV = RAPIER.ActiveEvents.COLLISION_EVENTS;
@@ -204,6 +204,18 @@ export function createSim(stage, placements) {
         collider(RAPIER.ColliderDesc.cuboid(.24, .15, .24).setTranslation(0, .15, 0), b, e);
         break;
       }
+      case 'najeon': { // 자개함: 너비 0.55 m. 물건이 부딪히면 뚜껑이 열려요
+        const b = fixed(e, p.x, 0, p.z, p.rot);
+        collider(RAPIER.ColliderDesc.cuboid(.28, .16, .2).setTranslation(0, .16, 0), b, e);
+        break;
+      }
+      case 'ricebox': { // 쌀통: 몸통과 앞쪽 레버. 레버에 부딪히면 쌀이 쏟아져요
+        const b = fixed(e, p.x, 0, p.z, p.rot);
+        collider(RAPIER.ColliderDesc.cuboid(.26, .4, .21).setTranslation(0, .4, 0), b, e);
+        const [lx, ly, lz] = e.def.lever;
+        collider(RAPIER.ColliderDesc.cuboid(.12, .1, .1).setTranslation(lx, ly, lz), b, { ...e, lever: true, parent: e });
+        break;
+      }
       case 'stove': {
         const b = fixed(e, p.x, 0, p.z, p.rot);
         collider(RAPIER.ColliderDesc.cylinder(.4, .25).setTranslation(0, .4, 0), b, e); // 1.3배 크기
@@ -274,6 +286,27 @@ export function createSim(stage, placements) {
     activate(e);
     noise(e, e.def.noise, e.p.x, e.p.z);
     emit({ kind: 'rattle', id: e.id });
+    if (stage.goal === 'find') openBox(e); // 7판에서는 장독 뚜껑이 들썩이면 그릇이 열린 거예요
+  }
+  // 7판: 그릇이 열려요. 정답 그릇이면 가락지가 튀어나오고, 아니면 할매가 크게 뒤척여요.
+  function openBox(e) {
+    if (e.opened || S.result) return;
+    e.opened = true; activate(e);
+    const c = center(e);
+    if (stage.answer === e.type) {
+      const [dx, dz] = DIRS[(e.p.rot | 0) % 8];
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(c.x + dx * .1, (e.def.top || .45) + .2, c.z + dz * .1).setLinearDamping(.2).setAngularDamping(.8).setCanSleep(false));
+      const ring = { kind: 'ring', type: 'ring', body };
+      collider(RAPIER.ColliderDesc.cylinder(.015, .05).setMass(.03), body, ring, 'brass');
+      body.setLinvel({ x: dx * TUNE.ringOut, y: TUNE.ringUp, z: dz * TUNE.ringOut }, true);
+      S.ring = ring; S.ringAt = S.t;
+      noise(e, 2, c.x, c.z);
+      emit({ kind: 'ring', id: e.id, x: c.x, z: c.z });
+    } else {
+      S.wrong++;
+      noise(e, TUNE.wrongNoise, HALMAE_HEAD.x, HALMAE_HEAD.z, true);
+      emit({ kind: 'wrong', id: e.id, x: c.x, z: c.z });
+    }
   }
   function breakJar(e) {
     if (e.broken) return;
@@ -386,6 +419,10 @@ export function createSim(stage, placements) {
   function impact(a, b, speed) {
     for (const [e, o] of [[a, b], [b, a]]) {
       if (!e || e.kind === 'ground' || e.kind === 'wall') continue;
+      if (e.lever && o && o.body && o.kind === 'prop') { // 쌀통 레버
+        if (speed >= TUNE.impactMin * .5 && !e.parent.opened) { const c = center(e.parent); noise(e.parent, e.def.noise, c.x, c.z); emit({ kind: 'rice', id: e.parent.id }); openBox(e.parent); }
+        continue;
+      }
       if (e.handle && o && o.body && o.kind === 'prop') { // 펌프 손잡이 끝
         if (o.body.mass() >= TUNE.pumpMass - 1e-6 || speed >= TUNE.pumpHard) pumpStart(e.parent, o);
         continue;
@@ -411,6 +448,7 @@ export function createSim(stage, placements) {
           if (e.cooldown <= 0) { e.cooldown = .5; activate(e); const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'thud', id: e.id }); }
           break;
         case 'jangdok': if (speed >= TUNE.jangdokBreak) breakJar(e); else rattle(e); break;
+        case 'najeon': if (!e.opened) { const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'lid', id: e.id }); openBox(e); } break;
         case 'dosirak':
           if (speed >= TUNE.clangMin && e.cooldown <= 0) { e.cooldown = .4; activate(e); const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'clang', id: e.id }); }
           break;
@@ -632,6 +670,13 @@ export function createSim(stage, placements) {
         }
         break;
       }
+      case 'find': { // 가락지가 바닥(또는 낮은 곳)에 떨어져 멈추면 성공
+        if (S.ring && t > S.ringAt + .3) {
+          const c = S.ring.body.translation(), v = S.ring.body.linvel();
+          if (c.y < .5 && Math.hypot(v.x, v.y, v.z) < .6) { S.ringRest ??= t; if (t >= S.ringRest + .4) finish(true, 'goal'); } else S.ringRest = null;
+        }
+        break;
+      }
       case 'defuse': { // 주전자: 불을 끄면 1초 뒤 성공, 덮어서 버티면 다 울린 뒤 성공
         if (S.doused && !S.whistled) { S.dousedAt ??= t; if (t >= S.dousedAt + 1) finish(true, 'goal'); }
         else if (S.whistled && t >= stage.boilAt + TUNE.whistleTime) finish(true, 'goal');
@@ -649,6 +694,7 @@ export function createSim(stage, placements) {
     chainAll: [...S.chain].sort(),
     order: [...S.chain],
     whistled: S.whistled,
+    wrong: S.wrong,
   });
   S.dispose = () => { queue.free(); world.free(); };
   return S;
@@ -657,13 +703,14 @@ export function createSim(stage, placements) {
 // 별 3개 판정
 export function starsFor(stage, result, stats, solvedSignatures) {
   if (!result.ok) return { stars: [], signature: null };
-  const signature = stats.chainAll.join('+'); // 같은 소품을 몇 개 썼는지까지 비교해요
+  const signature = stats.chainAll.join('+') + (stage.answer ? '@' + stage.answer : ''); // 7판은 정답 그릇이 다르면 다른 풀이예요 // 같은 소품을 몇 개 썼는지까지 비교해요
   const stars = [1];
   if (solvedSignatures.some(s => s !== signature)) stars.push(2);
   const s3 = stage.star3;
   if ((s3.kind === 'maxGauge' && stats.maxGauge < s3.below) ||
       (s3.kind === 'noRattle' && stats.rattles === 0) ||
       (s3.kind === 'chainTypes' && stats.chainTypes.length >= s3.count) ||
-      (s3.kind === 'noWhistle' && !stats.whistled)) stars.push(3);
+      (s3.kind === 'noWhistle' && !stats.whistled) ||
+      (s3.kind === 'noWrong' && !stats.wrong)) stars.push(3);
   return { stars, signature };
 }

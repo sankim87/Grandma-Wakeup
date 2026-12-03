@@ -2,7 +2,8 @@
 import { initPhysics, createSim } from '../src/sim.js';
 import { STAGES } from '../src/stages.js';
 await initPhysics();
-const stage = STAGES[+process.argv[2] - 1];
+const base = STAGES[+process.argv[2] - 1];
+const stage = process.env.ANSWER ? { ...base, answer: process.env.ANSWER } : base; // 7판: ANSWER=najeon 처럼 정답 그릇을 정해요
 const gen = new Function('return (' + process.argv[3] + ')')();
 let n = 0, ok = 0;
 for (const props of gen) {

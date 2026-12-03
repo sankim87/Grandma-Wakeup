@@ -9,7 +9,7 @@ export const EAVE = { minX: -3.2, maxX: 3.2, minZ: -2.15, maxZ: -1.25 };
 
 export const STAGES = [
   {
-    id: 1, chapter: 1, name: '빨래 걷기', goal: 'basket',
+    id: 1, time: 'morning', chapter: 1, name: '빨래 걷기', goal: 'basket',
     brief: '바람으로 빨랫줄의 몸빼를 소쿠리에 넣어요.',
     learn: '소품을 끌어다 놓고, 휠이나 ⟳ 버튼으로 돌린 뒤 ▶ 재생을 눌러요.',
     unlock: ['fan', 'mompe'], limit: 14, hands: 0,
@@ -20,7 +20,7 @@ export const STAGES = [
     hint: '감나무가 곧은 길을 막아요. 비스듬한 바람으로 나무를 비켜 간 뒤, 옆바람으로 소쿠리 쪽으로 꺾어 보세요.',
   },
   {
-    id: 2, chapter: 1, name: '고무신 제자리', goal: 'stone',
+    id: 2, time: 'noon', chapter: 1, name: '고무신 제자리', goal: 'stone',
     brief: '고무신을 평상 앞 댓돌에 올려요.',
     learn: '움직이는 물체가 부딪히면 다른 소품이 깨어나요. 고무신은 손으로 던질 수도 있어요(손 1번).',
     unlock: ['gomusin', 'darai'], limit: 14, hands: 1,
@@ -34,7 +34,7 @@ export const STAGES = [
     hint: '장작더미가 다라이 길을 막아요. 고무신을 하나 더 놓고 "던지기"로 고정 고무신을 맞혀 보세요.',
   },
   {
-    id: 3, chapter: 1, name: '조용한 방송', goal: 'broadcast',
+    id: 3, time: 'noon', chapter: 1, name: '조용한 방송', goal: 'broadcast',
     brief: '10초에 나오는 이장 방송이 끝날 때까지 할매가 계속 자요.',
     learn: '몸빼로 시끄러운 소품을 덮으면 소리가 절반이 돼요.',
     unlock: ['speaker', 'jangdok', 'dosirak'], limit: 17, broadcastAt: 10, hands: 1,
@@ -47,7 +47,7 @@ export const STAGES = [
     hint: '감나무가 앞을 막아요. 옆에서 몸빼를 날려 확성기 기둥을 덮어 보세요.',
   },
   {
-    id: 4, chapter: 1, name: '소나기 전에', goal: 'eave', rainAt: 16,
+    id: 4, time: 'cloudy', chapter: 1, name: '소나기 전에', goal: 'eave', rainAt: 16,
     brief: '16초에 소나기가 와요. 그 전에 몸빼와 고무신을 처마 밑으로 옮겨요.',
     learn: '보온밥솥은 8초가 지나면 저절로 김을 뿜어요.',
     unlock: ['cooker', 'bowl'], limit: 16, hands: 2,
@@ -71,7 +71,7 @@ export const STAGES = [
     hint: '돌담이 뻥튀기 소리를 30% 막아요. 발판에 물건을 보내고, 확성기나 깨지는 놋주발로 소리를 보태 보세요.',
   },
   {
-    id: 6, chapter: 2, name: '주전자가 끓기 전에', goal: 'defuse', boilAt: 12,
+    id: 6, time: 'afternoon', chapter: 2, name: '주전자가 끓기 전에', goal: 'defuse', boilAt: 12,
     brief: '12초에 연탄 화덕 주전자가 "삐이익" 울려요. 그 전에 펌프 물로 불을 꺼요.',
     learn: '호족반은 부딪힌 물건을 보는 쪽 위로 튕겨 올려요. 펌프 손잡이 끝에 0.4 kg 넘는 물건이 닿으면 물이 나와요.',
     unlock: ['hojokban'], limit: 16, hands: 1,
@@ -83,6 +83,20 @@ export const STAGES = [
     ],
     star3: { kind: 'noWhistle', text: '주전자가 한 번도 울리지 않아요' },
     hint: '펌프 손잡이 끝은 키보다 높아요. 호족반을 손잡이 앞에 두고 무거운 물건을 호족반에 맞혀 보세요. 고무신은 너무 가벼워요.',
+  },  {
+    id: 7, time: 'afternoon', chapter: 2, name: '할매 금가락지', goal: 'find',
+    brief: '할매가 잠꼬대로 가락지 둔 곳을 흘려요. 그릇 셋 중 맞는 하나를 열어 가락지를 꺼내요.',
+    learn: '잠꼬대 두 줄은 아닌 곳을, 한 줄은 맞는 곳을 알려 줘요. 틀린 그릇을 열면 할매가 크게 뒤척여요(+25). 정답 그릇은 판을 열 때마다 바뀌어요.',
+    unlock: [], limit: 18, hands: 2,
+    obstacles: [{ kind: 'tree', x: -1.2, z: 1.4 }],
+    fixtures: [
+      { type: 'najeon', x: -2.4, z: .2, rot: 0 },
+      { type: 'ricebox', x: -.6, z: -1.5, rot: 0 },
+      { type: 'jangdok', x: -3.4, z: -1.2, rot: 0 },
+    ],
+    answers: ['najeon', 'ricebox', 'jangdok'],
+    star3: { kind: 'noWrong', text: '틀린 그릇을 한 번도 안 열어요' },
+    hint: '잠꼬대에서 "아닌 곳" 두 군데를 지우세요. 자개함은 부딪히면, 쌀통은 파란 레버를 치면, 장독은 약하게 맞히면 열려요. 장독을 세게 맞히면 깨져요.',
   },
 ];
 
@@ -90,12 +104,18 @@ export const STAGES = [
 export const CHAPTERS = { 1: '1장 마당 낮잠', 2: '2장 뒤뜰과 대문' };
 // 아직 만들지 않은 판. 낮잠 지도에 잠긴 카드로 미리 보여 줘요.
 export const COMING = [
-  { id: 7, chapter: 2, name: '할매 금가락지', goal: 'find' },
   { id: 8, chapter: 2, name: '철수의 장난', goal: 'sabotage' },
   { id: 9, chapter: 2, name: '할배 자장가', goal: 'melody' },
 ];
 
+// 7판 잠꼬대 단서. 정답 그릇마다 3줄: 맞는 곳 1줄, 아닌 곳 2줄이에요. 순서는 섞어서 보여 줘요.
+export const CLUES = {
+  najeon: ['반짝이는 거는 반짝이는 데 둬야제…', '쌀은 매일 퍼서 안 된다…', '된장 냄새 배믄 못 낀다…'],
+  ricebox: ['딸깍 하고 쌀 풀 때 봤제…', '자개함은 도둑이 먼저 연다…', '장독은 니 할배 꺼다…'],
+  jangdok: ['젤 쪼맨한 놈한테 맡겼다…', '반짝이는 데는 도둑이 먼저 본다…', '쌀통은 손주가 맨날 연다…'],
+};
 export const LINES = {
+  wrongBox: ['누가 내 함 뒤지노…!', '거는 아이다… 음냐…', '어데 손대노… 드르렁…'],
   sleep: ['드르렁… 퓨우…'],
   talk: { A: '음냐… 이 바람막이\n오만 원 아이다…', C: '음냐… 고추 다 땄나…', both: '음냐… 우리 강새이\n밥 뭇나…' },
   stir: ['으응… 머꼬…', '쪼매만 더 자자…'],

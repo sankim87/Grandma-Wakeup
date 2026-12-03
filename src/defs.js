@@ -74,6 +74,18 @@ export const PROPS = {
     output: '부딪힌 물건을 보는 쪽 위로 1 m 넘게 튕겨 올려요',
     noise: 4, footprint: [[0, 0, .34]], top: .34,
   },
+  najeon: {
+    name: '매화 자개함', asset: 'najeon-box', fn: 'createNajeonBox', opts: { proportions: 'reference' }, scale: 2.2,
+    input: '물건이 부딪히면 뚜껑이 열려요',
+    output: '가락지가 들어 있으면 퐁 튀어나와요. 비어 있으면 할매가 "누가 내 함 뒤지노!" 하고 크게 뒤척여요(+25)',
+    noise: 4, footprint: [[0, 0, .32]],
+  },
+  ricebox: {
+    name: '계량 쌀통', asset: 'rice-dispenser', fn: 'createRiceDispenser', opts: {}, scale: 1.3,
+    input: '앞쪽 파란 레버에 물건이 부딪히면 쌀이 쏟아져요',
+    output: '서랍이 넘치면 뚜껑이 퐁 열려요. 가락지가 있으면 튀어나와요. 비어 있으면 +25',
+    noise: 8, footprint: [[0, 0, .3]], lever: [0, .55, .26],
+  },
   stove: {
     name: '연탄 화덕', asset: 'yeontan-stove', fn: 'createYeontanStove', opts: {}, scale: 1.3,
     input: '정해진 시각이 되면 주전자가 끓어요. 물을 맞으면 불이 꺼져요',
@@ -109,7 +121,7 @@ export const MATERIALS = {
 };
 export const PROP_MATERIAL = {
   fan: 'metal', mompe: 'cloth', speaker: 'metal', gomusin: 'rubber', popper: 'metal',
-  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal',
+  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic',
 };
 
 export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban'];
@@ -124,6 +136,7 @@ export const TUNE = {
   hopUp: 4.3, hopForward: 1.45, hopCooldown: .7,
   waveRadius: 4, pulses: 4, pulseGap: 1,
   blastRadius: 2.2, blastImpulse: 3.2,
+  wrongNoise: 25, ringUp: 3.2, ringOut: .9, // 7판: 틀린 그릇이 열리면 +25, 가락지가 튀어나오는 속도
   impactMin: .8, jangdokBreak: 4.2, hitMin: .6,
   throwSpeed: [0, 2.0, 3.2, 4.4], throwUp: 3.6, throwTimes: [0, 2, 4, 6, 8],
   clangMin: 1.5, shatterMin: 4.4, wallMuffle: .7,

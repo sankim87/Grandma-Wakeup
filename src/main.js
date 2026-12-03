@@ -4,11 +4,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { initPhysics, createSim, DT, toWorld, starsFor, obstacleRect } from './sim.js';
 import { PROPS, PROP_ORDER, DIRS, yawOf, TUNE, BUILDINGS } from './defs.js';
-import { STAGES, CHAPTERS, COMING, YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE, LINES } from './stages.js';
+import { STAGES, CHAPTERS, COMING, YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE, LINES, CLUES } from './stages.js';
 import * as A from './assets.js';
 import * as audio from './audio.js';
 import { THEMES, THEME_ORDER, DEFAULT_THEME } from './themes.js';
 import { ICONS } from './icons.js';
+import { createAmbient } from './ambient.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -61,6 +62,54 @@ const fill = new THREE.DirectionalLight(0xc9dcff, .5); fill.position.set(6, 5, -
 // 뒤쪽 위에서 비추는 테두리 빛: 소품과 할매 윤곽을 살려 입체감을 더해요
 const rim = new THREE.DirectionalLight(0xfff0d0, .55); rim.position.set(3, 6, -9);
 scene.add(hemi, sun, sun.target, fill, rim);
+// ── 화질 단계 ──
+// 낮음: 화면 배율 1, 그림자 끔, 바깥 장식 숨김. 보통: 배율 최대 1.25, 그림자 1024. 높음: 배율 최대 2, 부드러운 그림자 2048.
+// 자동은 높음에서 시작해서, 2초 동안 초당 40장이 안 나오면 한 단계씩 내려가요. 고른 단계는 이 브라우저에 기억해요.
+const QUALITY_KEY = 'grandma-wakeup-quality';
+const QUALITY_NAMES = { auto: '자동', low: '낮음', mid: '보통', high: '높음' };
+const ambient = createAmbient(scene, YARD); // 잠자리·나비·낙엽·새 떼·구름 그림자
+const decorGroup = new THREE.Group(); scene.add(decorGroup); // 바깥 장식 소품. 낮음 화질에서는 숨겨요.
+const quality = { pref: 'auto', level: 'high', probe: { t: 0, frames: 0, done: false } };
+try { const v = localStorage.getItem(QUALITY_KEY); if (QUALITY_NAMES[v]) quality.pref = v; } catch { /* 기억 못 해도 돼요 */ }
+if (QUALITY_NAMES[params.get('quality')]) quality.pref = params.get('quality');
+function applyQuality(level) {
+  quality.level = level;
+  const prevShadow = renderer.shadowMap.enabled;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, level === 'high' ? 2 : level === 'mid' ? 1.25 : 1));
+  renderer.shadowMap.enabled = level !== 'low';
+  renderer.shadowMap.type = level === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = level === 'high'; // 보통은 그림자를 두 장면에 한 번만 새로 그려요
+  const size = level === 'high' ? 2048 : 1024;
+  if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  if (prevShadow !== renderer.shadowMap.enabled) scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
+  decorGroup.visible = level !== 'low';
+  ambient.setQuality(level);
+  renderer.setSize(innerWidth, innerHeight, false);
+  syncQualityButton();
+}
+function syncQualityButton() {
+  const label = `화질 ${QUALITY_NAMES[quality.level]}`;
+  for (const id of ['quality', 'quality-select']) { const b = document.getElementById(id); if (!b) continue; b.textContent = label; b.classList.toggle('auto', quality.pref === 'auto'); b.title = quality.pref === 'auto' ? '자동: 느리면 저절로 낮춰요. 누르면 낮음 → 보통 → 높음 → 자동' : '누르면 다음 단계로 바꿔요'; }
+}
+function cycleQuality() {
+  const order = ['auto', 'low', 'mid', 'high'];
+  quality.pref = order[(order.indexOf(quality.pref) + 1) % order.length];
+  try { localStorage.setItem(QUALITY_KEY, quality.pref); } catch { /* 기억 못 해도 돼요 */ }
+  quality.probe = { t: 0, frames: 0, done: quality.pref !== 'auto' };
+  applyQuality(quality.pref === 'auto' ? 'high' : quality.pref);
+}
+// 자동 화질: 화면이 실제로 돌고 있을 때 2초씩 재요. 탭이 숨었거나 컷씬 중일 때는 재지 않아요.
+function probeQuality(dt) {
+  const pr = quality.probe;
+  if (quality.pref !== 'auto' || pr.done || document.hidden || cut.on || dt <= 0) return;
+  pr.t += dt; pr.frames++;
+  if (pr.t < 2) return;
+  const fps = pr.frames / pr.t;
+  if (fps < 40 && quality.level !== 'low') { applyQuality(quality.level === 'high' ? 'mid' : 'low'); quality.probe = { t: 0, frames: 0, done: false }; }
+  else pr.done = true;
+}
+ambient.init(quality.pref === 'auto' ? 'high' : quality.pref);
+applyQuality(quality.pref === 'auto' ? 'high' : quality.pref);
 
 // ── 카메라: 끌어서 돌리기, 확대·축소, 옮기기 ──
 // yaw 0 = 마당 정면, pitch = 내려다보는 각도. 집이 시야를 가리지 않게 yaw는 ±75도로 막아요.
@@ -215,6 +264,7 @@ function missionOf(st) {
     case 'broadcast': return [{ p: at(goalItem('speaker')).setY(1.6), t: `${st.broadcastAt}초 이장 방송이 나와도` }, { p: head, t: '할매가 계속 자게 해요' }];
     case 'eave': { const m = at(goalItem('mompe')), g = at(goalItem('gomusin')); return [{ p: m.clone().lerp(g, .5), t: '몸빼와 고무신을', also: [m, g] }, { p: P((EAVE.minX + EAVE.maxX) / 2, .3, (EAVE.minZ + EAVE.maxZ) / 2), t: `${st.rainAt}초 전에 처마 밑으로` }]; }
     case 'wake': return [{ p: at(goalItem('popper')), t: '뻥튀기를 터뜨려' }, { p: head, t: '할매를 깨워요' }];
+    case 'find': { const box = items.filter(i => i.fixed && ['najeon', 'ricebox', 'jangdok'].includes(i.pl.type)); const ps = box.map(at); const mid = ps.reduce((a, b) => a.add(b), P(0, 0, 0)).multiplyScalar(1 / Math.max(1, ps.length)); return [{ p: mid, t: '잠꼬대를 듣고 맞는 그릇을 열어', also: ps }, { p: head, t: '금가락지를 찾아 드려요' }]; }
     case 'defuse': { const pump = buildingVis[0]; const h = pump ? P(pump.handleAt.x, 1.1, pump.handleAt.z) : P(0, 1, 0); return [{ p: h, t: '펌프 손잡이를 눌러' }, { p: at(goalItem('stove')), t: `${st.boilAt}초 전에 화덕 불을 꺼요` }]; }
   }
   return [];
@@ -521,6 +571,39 @@ function bakeStatic(group) {
   }
   return group;
 }
+// 움직이지 않는 장식을 합쳐서 그리기 횟수를 줄이는 굽기예요.
+// 그림(텍스처)이 없는 조각은 재질 색을 꼭짓점 색으로 옮겨서 재질 하나로 모아요. 그림이 있는 조각은 같은 재질끼리만 합쳐요.
+const BAKED_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 });
+function bakeTextured(group) {
+  group.updateMatrixWorld(true);
+  const inv = group.matrixWorld.clone().invert(), buckets = new Map(), drop = [], col = new THREE.Color();
+  group.traverse(o => {
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || Array.isArray(o.material) || o.material.transparent || !o.visible) return;
+    const mat = o.material;
+    const plain = mat.isMeshStandardMaterial && !mat.map && !mat.normalMap && !mat.alphaMap && !mat.emissiveMap && (mat.emissive?.getHex() ?? 0) === 0 && mat.side === THREE.FrontSide;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const keep = plain ? ['position', 'normal', 'color'] : ['position', 'normal', 'uv', 'color'];
+    for (const k of Object.keys(g.attributes)) if (!keep.includes(k)) g.deleteAttribute(k);
+    for (const k of Object.keys(g.morphAttributes)) delete g.morphAttributes[k];
+    if (!g.attributes.normal || (plain && mat.flatShading)) g.computeVertexNormals(); // 꼭짓점이 안 겹치니 면마다 평평한 법선이 돼요
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    if (plain) {
+      const n = g.attributes.position.count, c = new Float32Array(n * 3), src = mat.vertexColors && g.attributes.color;
+      for (let i = 0; i < n; i++) { col.copy(mat.color); if (src) col.multiply(new THREE.Color(src.getX(i), src.getY(i), src.getZ(i))); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    }
+    const key = (plain ? 'vc' : mat.uuid) + '|' + Object.keys(g.attributes).sort().join(',') + '|' + o.castShadow;
+    if (!buckets.has(key)) buckets.set(key, { m: plain ? BAKED_MAT : mat, cast: o.castShadow, list: [] });
+    buckets.get(key).list.push(g); drop.push(o);
+  });
+  for (const o of drop) o.parent.remove(o);
+  for (const { m, cast, list } of buckets.values()) {
+    const merged = mergeGeometries(list); if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, m); mesh.castShadow = cast; mesh.receiveShadow = true; group.add(mesh);
+    list.forEach(g => g.dispose());
+  }
+  return group;
+}
 function shadowAll(g) { g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return g; }
 function buildTree(seed = 1, size = 1, fruit = true) {
   const g = new THREE.Group(), r = rng(Math.abs(seed * 97 + 13) + 1);
@@ -641,9 +724,10 @@ async function buildDecor() {
     try {
       const mod = await import(`${A.assetBase()}sets/country-yard/props/${name}/${name}.js`);
       const a = mod[fn]({ ...opts, idle: false });
-      a.root.position.set(x, 0, z); a.root.rotation.y = yaw; shadowAll(a.root); scenery.add(a.root);
+      a.root.position.set(x, 0, z); a.root.rotation.y = yaw; shadowAll(a.root); decorGroup.add(a.root);
     } catch (e) { console.warn('장식 소품을 못 불러왔어요', name, e); }
   }));
+  bakeTextured(decorGroup); decorGroup.visible = quality.level !== 'low';
 }
 // 해 질 녘 등불: 대문 가로등과 집 앞 백열등
 const lamps = new THREE.Group(); scene.add(lamps);
@@ -690,6 +774,9 @@ async function buildHouse() {
     house.root.position.set(0, 0, -4.75);
     house.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     world.add(house.root);
+    // 게임에서는 집이 통째로 움직이지 않아요. 흔들리는 처마 소품과 굴뚝 연기만 남기고 나머지는 합쳐서 그려요.
+    const motion = house.root.getObjectByName('motion');
+    if (motion) for (const part of motion.children) if (!['eavesProps', 'chimney'].includes(part.name)) bakeTextured(part);
   } catch (e) { console.warn('집 에셋을 못 불러왔어요', e); }
 }
 
@@ -915,18 +1002,21 @@ async function loadStage(id) {
   stage = STAGES.find(s => s.id === id);
   stageDeco.clear();
   for (const v of buildingVis) { scene.remove(v.stream); v.stream.geometry.dispose(); }
+  // 7판: 판을 열 때마다 정답 그릇이 바뀌어요. 같은 판 안에서 되감아도 그대로예요.
+  if (stage.answers) { stage.answer = params.get('answer') && stage.answers.includes(params.get('answer')) ? params.get('answer') : stage.answers[Math.floor(Math.random() * stage.answers.length)]; }
   if (stage.basket) stageDeco.add(buildBasket(stage.basket));
   if (stage.goal === 'eave') stageDeco.add(buildEave());
   for (const o of stage.obstacles || []) stageDeco.add(buildObstacle(o));
   buildingVis.length = 0;
   for (const [i, bd] of (stage.buildings || []).entries()) { const v = await buildBuilding(bd, i); buildingVis.push(v); stageDeco.add(v.group); }
-  setSunset(!!stage.sunset);
+  setTime(stage.time || (stage.sunset ? 'dusk' : 'noon'));
   for (const f of stage.fixtures) items.push(await makeItem({ ...f, fixed: true }, true));
   const saved = (() => { try { return JSON.parse(localStorage.getItem('gw-layout-' + id) || 'null'); } catch { return null; } })();
   if (params.has('solution')) {
     const { SOLUTIONS } = await import('../tools/solutions.js');
     const sol = SOLUTIONS[id]?.[+params.get('solution') || 0];
     if (sol) for (const p of sol.props) items.push(await makeItem({ opt: 'on', ...p }, false));
+    if (sol?.answer) stage.answer = sol.answer;
   } else if (saved) {
     let hands = 0;
     for (const p of saved) if (unlockedTypes(id).includes(p.type)) {
@@ -937,7 +1027,7 @@ async function loadStage(id) {
   layHalmae(halmae);
   mode = 'edit';
   renderHud();
-  playStageIntro();
+  playStageIntro(); startClues();
   audio.startBgm(90); audio.setTempo(90); audio.duckBgm(false); audio.setAmbience(stage.sunset ? 'dusk' : 'day');
 }
 // ── 고정 건물 장치 (작두펌프) ──
@@ -985,27 +1075,49 @@ function applyTheme(name) {
   grass.material.color.set(T.scene.grass); dirt.material.color.set(T.scene.dirt);
   hillNear.color.set(T.scene.hills[0]); hillFar.color.set(T.scene.hills[1]);
   leafMats.forEach((m, i) => m.color.set(T.scene.leaves[i]));
-  setSunset(sunsetOn);
+  setTime(timeOfDay);
 }
-function setSunset(on) {
-  sunsetOn = on;
-  const T = THEMES[theme].scene;
-  const sky = on ? SKY.dusk : SKY.day;
+// 시간대: 아침(낮은 해, 서늘한 빛), 한낮, 오후(금빛 긴 그림자), 흐림(소나기 전), 해 질 녘. 판마다 stage.time으로 정해요.
+const TIMES = {
+  morning: { sky: ['#a9d4f0', '#e4f0ee', '#fff3dc'], fog: '#e6eee6', sun: ['#fff0d8', .9], pos: [-9, 4.6, 7], hemi: ['#e8f1ff', '#9c8a62', 1.05], fill: '#d6e4ff', exp: 1.04 },
+  noon: null,
+  afternoon: { sky: ['#8fb8e0', '#f2cfa0', '#ffc98a'], fog: '#f0cfa4', sun: ['#ffb060', 1.12], pos: [9, 4.2, 5], hemi: ['#ffd9a8', '#7a5a38', .72], fill: '#a8b6ff', exp: 1.0 },
+  cloudy: { sky: ['#6f7a8a', '#a2abb4', '#c4c7c2'], fog: '#b4bab9', sun: ['#dde6f0', .38], pos: [-4, 9, 4], hemi: ['#d0d8e2', '#6a6a62', 1.15], fill: '#b4c2d8', exp: .9 },
+};
+let timeOfDay = 'noon';
+function setTime(time) {
+  timeOfDay = time; sunsetOn = time === 'dusk';
+  const on = sunsetOn, T = THEMES[theme].scene, P = TIMES[time];
+  const sky = on ? SKY.dusk : P ? (P.look ??= { tex: skyTexture(...P.sky), fog: P.fog }) : SKY.day;
   scene.background = sky.tex; scene.fog.color.set(sky.fog);
-  sun.color.set(on ? '#ff7a3a' : T.sun[0]); sun.intensity = on ? 2.3 : T.sun[1];
-  renderer.toneMappingExposure = on ? .92 : T.exposure;
-  sun.position.set(on ? -10 : -6, on ? 3.6 : 8, on ? 2 : 6);
-  hemi.color.set(on ? '#c98a8a' : T.hemi[0]); hemi.groundColor.set(on ? '#4a3a5e' : T.hemi[1]); hemi.intensity = on ? .5 : T.hemi[2];
-  fill.color.set(on ? '#8f8cd8' : T.fill);
+  sun.color.set(on ? '#ff7a3a' : P ? P.sun[0] : T.sun[0]); sun.intensity = on ? 2.3 : P ? T.sun[1] * P.sun[1] : T.sun[1];
+  renderer.toneMappingExposure = on ? .92 : P ? T.exposure * P.exp : T.exposure;
+  sun.position.set(...(on ? [-10, 3.6, 2] : P ? P.pos : [-6, 8, 6]));
+  hemi.color.set(on ? '#c98a8a' : P ? P.hemi[0] : T.hemi[0]); hemi.groundColor.set(on ? '#4a3a5e' : P ? P.hemi[1] : T.hemi[1]); hemi.intensity = on ? .5 : P ? T.hemi[2] * P.hemi[2] : T.hemi[2];
+  fill.color.set(on ? '#8f8cd8' : P ? P.fill : T.fill);
   lamps.userData.lights.forEach(l => { l.intensity = on ? 7 : 0; });
   lamps.userData.bulbMat.emissiveIntensity = on ? 2.5 : 0;
+  ambient.setTime(time);
+  document.body.dataset.time = time; // 화면 전체 색 보정(CSS)도 시간대를 따라가요
 }
 
 // ── HUD ──
+function clueLines() { const c = CLUES[stage.answer], k = stage.answers.indexOf(stage.answer); return [[0, 1, 2], [1, 0, 2], [2, 1, 0]][k].map(i => c[i]); }
+// 7판: 고르는 동안 할매가 잠꼬대 단서를 한 줄씩 중얼거려요.
+let clueTimer = 0;
+function startClues() {
+  clearInterval(clueTimer);
+  if (!stage.answer || !CLUES[stage.answer]) return;
+  let i = 0;
+  clueTimer = setInterval(() => { if (mode === 'edit' && !cut.on && halmae && stage.answer) halmae.say(clueLines()[i++ % 3], false); }, 4200);
+}
 function renderHud() {
   $('stage-name').textContent = `${stage.id}. ${stage.name}`;
   $('stage-brief').textContent = stage.brief;
   $('stage-learn').textContent = stage.learn;
+  if (stage.answer && CLUES[stage.answer]) { // 잠꼬대 단서 3줄. 맞는 줄이 늘 첫째가 되지 않게 섞어요.
+    $('stage-learn').innerHTML = '<b>할매 잠꼬대</b><br>' + clueLines().map(t => '“' + t + '”').join('<br>');
+  }
   $('stage-hint').textContent = stage.hint;
   $('stage-hint').classList.add('hidden');
   $('hint-btn').textContent = '힌트 보기';
@@ -1385,6 +1497,8 @@ $('play').onclick = () => togglePlay();
 $('speed').onclick = () => { speed = speed === 1 ? 2 : 1; $('speed').setAttribute('aria-pressed', speed === 2); };
 $('clear').onclick = () => { if (mode !== 'edit') return; for (const it of items.filter(i => !i.fixed)) removeItem(it); selectItem(null); saveLayout(); audio.sfx('remove'); };
 $('mute').onclick = () => { audio.setMuted(!audio.isMuted()); syncMute(); };
+$('quality').onclick = $('quality-select').onclick = () => { audio.sfx('rec'); cycleQuality(); };
+syncQualityButton();
 function syncMute() { const m = audio.isMuted(); $('mute').textContent = m ? '소리 끔' : '소리 켬'; $('mute').setAttribute('aria-pressed', m); $('title-mute').textContent = m ? '🔇 소리 끔' : '🔊 소리 켬'; $('title-mute').setAttribute('aria-pressed', m); }
 syncMute();
 $('hint-btn').onclick = () => { const h = $('stage-hint'); h.classList.toggle('hidden'); $('hint-btn').textContent = h.classList.contains('hidden') ? '힌트 보기' : '힌트 숨기기'; };
@@ -1426,7 +1540,7 @@ function stopPlay(silent) {
   resetBuildings();
   for (const fx of effects) fx.dispose(); effects.length = 0; clearJiggles(); hitStopUntil = 0;
   rain.visible = false;
-  slowmo = { until: 0, used: false }; chainCam.endT = 0; camEase = 12; clearMood(); setCrisis(false); endCine(); setPip(false);
+  slowmo = { until: 0, used: false }; chainCam.endT = 0; camEase = 12; clearMood(); if (ringMesh) ringMesh.visible = false; setCrisis(false); endCine(); setPip(false);
   if (halmae && stage) { halmae.stand(); layHalmae(halmae); halmae.say(''); }
   audio.setTempo(90); audio.duckBgm(false); if (!silent) { audio.startBgm(90); if (stage) audio.setAmbience(stage.sunset ? 'dusk' : 'day'); }
   if (stage) { updateMeters(); updatePlayButton(); }
@@ -1551,6 +1665,10 @@ function handleEvent(e) {
     case 'break': shakeScreen(.4); hitStop(140); audio.sfx('break', it.group.position); audio.impact('clay', 'stone', 6, it.group.position); audio.impact('glass', 'dirt', 4, it.group.position, .5); puff(it.pl.x, .5, it.pl.z, '#7a4a2a', 26, 2.4, 1.6); it.asset.root.visible = false; halmae.say(LINES.broken, true); break;
     case 'broadcast': it.asset.playGag(); audio.sfx('broadcast', it.group.position); kick(it, 1, 2); break;
     case 'wave': ripple(e.x, e.z, e.r, '#f97316', 1.1); audio.sfx('wave'); break;
+    case 'lid': it.asset.playGag(); audio.sfx('clang', it.group.position, .5); kick(it, 1.2, 3); break;
+    case 'rice': it.asset.playGag(); audio.sfx('rice', it.group.position); kick(it, 1.4, 4); { const c = it.group.position; puff(c.x, .3, c.z + .3, '#fffaf0', 26, .9, 1.2); floatText('쏴아아', c.x, 1.2, c.z, '#92400e'); } break;
+    case 'ring': { audio.sfx('ding'); setTimeout(() => audio.sfx('star'), 180); floatText('금가락지!', e.x, 1.5, e.z, '#b45309'); ripple(e.x, e.z, 1.2, '#facc15', .7); makeRingMesh(); break; }
+    case 'wrong': { floatText('텅 비었다!', e.x, 1.3, e.z, '#d6342c'); shakeScreen(.25); setTimeout(() => { if (mode === 'play') halmae.say(pick(LINES.wrongBox, sim?.wrong || 0), true); }, 300); break; }
     case 'steam': it.asset.playGag(); audio.sfx('steam', it.group.position); kick(it, -1.5, 0); break;
     case 'pop': {
       it.asset.playGag(); audio.sfx('pop', it.group.position); shakeScreen(.6); hitStop(160); kick(it, 4, 0);
@@ -1616,7 +1734,7 @@ function showBanner() {
   const el = $('banner');
   const fresh = stage.unlock.map(t => PROPS[t].name).join(', ');
   el.innerHTML = `<small>${stage.id}판</small><b>${stage.name}</b><p>${stage.brief}</p>` +
-    `<div class="banner-tags"><span>새 소품: ${fresh}</span>${stage.hands ? `<span>✋ 던지기 ${stage.hands}번</span>` : ''}${(stage.obstacles || []).length ? `<span>고정 장애물 ${stage.obstacles.length}개</span>` : ''}</div>`;
+    `<div class="banner-tags">${fresh ? `<span>새 소품: ${fresh}</span>` : ''}${stage.hands ? `<span>✋ 던지기 ${stage.hands}번</span>` : ''}${(stage.obstacles || []).length ? `<span>고정 장애물 ${stage.obstacles.length}개</span>` : ''}</div>`;
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   clearTimeout(showBanner.t); showBanner.t = setTimeout(() => el.classList.remove('on'), 2600);
 }
@@ -1987,7 +2105,9 @@ $('change-halmae').onclick = () => { $('select').classList.add('hidden'); showTi
 // ── 메인 루프 ──
 const clock = new THREE.Timer(); let snoreT = 0;
 function frame() {
-  clock.update(); const dt = Math.min(clock.getDelta(), .1);
+  clock.update(); const rawDt = clock.getDelta(), dt = Math.min(rawDt, .1);
+  probeQuality(rawDt);
+  if (quality.level === 'mid') renderer.shadowMap.needsUpdate = (quality.tick = (quality.tick || 0) + 1) % 2 === 0;
   if (window.__freeze) { tickCamera(dt); placeBubble(); renderer.render(scene, camera); if (pip.on && halmae) renderPip(0); requestAnimationFrame(frame); return; } // 시안 캡처용 정지
   if (mode === 'play' && sim) {
     const slow = performance.now() < slowmo.until;
@@ -2006,7 +2126,7 @@ function frame() {
   const adt = dt * (mode === 'play' ? speed * (performance.now() < slowmo.until ? .3 : 1) : 1);
   for (const it of items) it.asset.update(adt);
   for (const v of buildingVis) { v.asset.update?.(adt, performance.now() / 1000); if (v.stream.visible) { v.stream.material.opacity = .75 + Math.sin(performance.now() / 50) * .1; if (!sim || (mode === 'play' && sim.t > v.flowEnd)) v.stream.visible = false; else if (Math.random() < .3) puff(v.target.x, .05, v.target.z, '#bfe3f7', 2, .5, .4); } }
-  tickJiggles(dt); tickFlinch(dt); tickMood(dt);
+  tickJiggles(dt); tickFlinch(dt); tickMood(dt); ambient.update(dt);
   for (const it of items) if (it.blob) { const p = it.group.position, k = Math.max(.25, 1 - p.y * .5); it.blob.position.set(p.x, .007, p.z); it.blob.scale.set(it.blobR * 2.3 * (2 - k), it.blobR * 2.3 * (2 - k), 1); it.blob.material.opacity = .5 * k; it.blob.visible = it.group.visible; }
   if (missionFx.children.length) tickMission(dt, performance.now());
   gizmo.visible = !!selected && mode === 'edit' && !(drag && drag.item);
@@ -2043,7 +2163,25 @@ function frame() {
 const Y_OFFSET = { gomusin: .1, darai: .16, fan: 0, cooker: 0, dosirak: .09, bowl: .1 };
 const TUMBLE = new Set(['dosirak', 'bowl', 'gomusin', 'darai']); // 던지면 굴러가는 작은 물건은 회전도 따라가요
 const offV = new THREE.Vector3();
+// 7판 금가락지: 시뮬레이션의 가락지 몸체를 따라가는 금빛 고리예요.
+let ringMesh = null;
+function makeRingMesh() {
+  if (!ringMesh) {
+    ringMesh = new THREE.Mesh(new THREE.TorusGeometry(.1, .03, 10, 24), new THREE.MeshStandardMaterial({ color: '#ffcf3a', metalness: .9, roughness: .22, emissive: '#7a5200', emissiveIntensity: .35 }));
+    ringMesh.castShadow = true; scene.add(ringMesh);
+  }
+  ringMesh.visible = true;
+}
+function syncRing() {
+  if (!ringMesh) return;
+  const r = sim?.ring;
+  if (!r) { ringMesh.visible = false; return; }
+  const t = r.body.translation(), q = r.body.rotation();
+  ringMesh.position.set(t.x, t.y, t.z); ringMesh.quaternion.set(q.x, q.y, q.z, q.w); ringMesh.rotateX(Math.PI / 2);
+  if (Math.random() < .2) puff(t.x, t.y + .05, t.z, '#fff3a0', 1, .3, .4); // 반짝
+}
 function syncBodies() {
+  syncRing();
   for (const e of sim.ents) {
     const it = items[e.id];
     if (e.body) {
