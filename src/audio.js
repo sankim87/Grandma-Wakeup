@@ -16,11 +16,11 @@ export async function unlockAudio() {
   if (!AC) return;
   ctx = new AC();
   master = ctx.createGain(); master.gain.value = muted ? 0 : .8; master.connect(ctx.destination);
-  bgmGain = ctx.createGain(); bgmGain.gain.value = .42; bgmGain.connect(master);
+  bgmGain = ctx.createGain(); bgmGain.gain.value = .42 * vol.music; bgmGain.connect(master);
   // 효과음 버스: 압축기로 큰 소리를 다듬고, 마당 잔향(짧은 리버브)을 살짝 섞어요.
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = .004; comp.release.value = .18;
   comp.connect(master);
-  sfxGain = ctx.createGain(); sfxGain.gain.value = .9; sfxGain.connect(comp);
+  sfxGain = ctx.createGain(); sfxGain.gain.value = .9 * vol.sfx; sfxGain.connect(comp);
   verb = ctx.createConvolver(); verb.buffer = makeImpulse(1.1, 2.6);
   verbSend = ctx.createGain(); verbSend.gain.value = .22; verbSend.connect(verb); verb.connect(comp);
   sfxBus = sfxGain;
@@ -44,6 +44,18 @@ export function setMuted(m) {
   if (master) master.gain.setTargetAtTime(m ? 0 : .8, ctx.currentTime, .05);
 }
 export const isMuted = () => muted;
+// 설정 화면의 배경음·효과음 크기(0~1). 이 브라우저에 기억해요.
+const vol = { music: 1, sfx: 1 };
+try { Object.assign(vol, JSON.parse(localStorage.getItem('gw-volume') || '{}')); } catch { /* 무시 */ }
+let ducked = false;
+export const getVolume = () => ({ ...vol });
+export function setVolume(kind, v) {
+  vol[kind] = Math.max(0, Math.min(1, v));
+  try { localStorage.setItem('gw-volume', JSON.stringify(vol)); } catch { /* 무시 */ }
+  if (!ctx) return;
+  bgmGain.gain.setTargetAtTime((ducked ? .21 : .42) * vol.music, ctx.currentTime, .05);
+  sfxGain.gain.setTargetAtTime(.9 * vol.sfx, ctx.currentTime, .05);
+}
 
 async function loadManifest() {
   try {
@@ -290,7 +302,8 @@ export function setTempo(tempo) { if (bgm) bgm.tempo = tempo; }
 export function stopBgm() { if (bgm) { clearInterval(bgm.timer); bgm = null; } }
 export function duckBgm(on) {
   if (!ctx) return;
-  bgmGain.gain.setTargetAtTime(on ? .21 : .42, ctx.currentTime, .3);
+  ducked = on;
+  bgmGain.gain.setTargetAtTime((on ? .21 : .42) * vol.music, ctx.currentTime, .3);
 }
 
 function scheduleBgm() {

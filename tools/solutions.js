@@ -74,4 +74,9 @@ export const SOLUTIONS = {
     { name: '정답 장독: 도시락 약하게 던지기 → 장독 뚜껑 들썩', answer: 'jangdok', props: [
       { type: 'dosirak', x: -3.4, z: .2, rot: 4, throwPower: 1, throwAt: 0 }] },
   ],
+  8: [
+    { name: '리어카를 45도 돌리기(손잡이 끝 놋주발도 함께) → 놋주발이 소쿠리로', fix: { 3: { rot: 1 }, 4: { x: .561, z: 1.461 } }, props: [] },
+    { name: '놋주발이 떨어지는 길에 호족반 놓기 → 놋주발이 튕겨 소쿠리로', props: [
+      { type: 'hojokban', x: 1.9, z: .4, rot: 0 }] },
+  ],
 };

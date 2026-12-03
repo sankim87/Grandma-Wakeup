@@ -8,7 +8,7 @@ import { STAGES, CHAPTERS, COMING, YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE, L
 import * as A from './assets.js';
 import * as audio from './audio.js';
 import { THEMES, THEME_ORDER, DEFAULT_THEME } from './themes.js';
-import { ICONS } from './icons.js';
+import { ICONS, UI, FACES_SVG } from './icons.js';
 import { createAmbient } from './ambient.js';
 
 const $ = id => document.getElementById(id);
@@ -88,12 +88,19 @@ function applyQuality(level) {
   syncQualityButton();
 }
 function syncQualityButton() {
-  const label = `화질 ${QUALITY_NAMES[quality.level]}`;
-  for (const id of ['quality', 'quality-select']) { const b = document.getElementById(id); if (!b) continue; b.textContent = label; b.classList.toggle('auto', quality.pref === 'auto'); b.title = quality.pref === 'auto' ? '자동: 느리면 저절로 낮춰요. 누르면 낮음 → 보통 → 높음 → 자동' : '누르면 다음 단계로 바꿔요'; }
+  const seg = document.getElementById('set-quality'); if (!seg) return;
+  seg.innerHTML = '';
+  for (const k of ['auto', 'low', 'mid', 'high']) {
+    const b = document.createElement('button'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', quality.pref === k); b.textContent = QUALITY_NAMES[k];
+    b.onclick = () => { setQualityPref(k); audio.sfx('click'); };
+    seg.appendChild(b);
+  }
+  document.getElementById('set-quality-note').textContent = quality.pref === 'auto'
+    ? `지금은 "${QUALITY_NAMES[quality.level]}"로 그려요. 화면이 느리면 저절로 한 단계씩 낮춰요.`
+    : '낮음은 그림자와 바깥 장식을 끄고, 높음은 부드러운 그림자와 선명한 화면을 써요.';
 }
-function cycleQuality() {
-  const order = ['auto', 'low', 'mid', 'high'];
-  quality.pref = order[(order.indexOf(quality.pref) + 1) % order.length];
+function setQualityPref(pref) {
+  quality.pref = pref;
   try { localStorage.setItem(QUALITY_KEY, quality.pref); } catch { /* 기억 못 해도 돼요 */ }
   quality.probe = { t: 0, frames: 0, done: quality.pref !== 'auto' };
   applyQuality(quality.pref === 'auto' ? 'high' : quality.pref);
@@ -265,6 +272,7 @@ function missionOf(st) {
     case 'eave': { const m = at(goalItem('mompe')), g = at(goalItem('gomusin')); return [{ p: m.clone().lerp(g, .5), t: '몸빼와 고무신을', also: [m, g] }, { p: P((EAVE.minX + EAVE.maxX) / 2, .3, (EAVE.minZ + EAVE.maxZ) / 2), t: `${st.rainAt}초 전에 처마 밑으로` }]; }
     case 'wake': return [{ p: at(goalItem('popper')), t: '뻥튀기를 터뜨려' }, { p: head, t: '할매를 깨워요' }];
     case 'find': { const box = items.filter(i => i.fixed && ['najeon', 'ricebox', 'jangdok'].includes(i.pl.type)); const ps = box.map(at); const mid = ps.reduce((a, b) => a.add(b), P(0, 0, 0)).multiplyScalar(1 / Math.max(1, ps.length)); return [{ p: mid, t: '잠꼬대를 듣고 맞는 그릇을 열어', also: ps }, { p: head, t: '금가락지를 찾아 드려요' }]; }
+    case 'sabotage': return [{ p: at(goalItem('bowl')), t: '리어카 손잡이 끝 놋주발을' }, { p: P(st.basket.x, .3, st.basket.z), t: '딱 1수로 소쿠리에 넣어요' }];
     case 'defuse': { const pump = buildingVis[0]; const h = pump ? P(pump.handleAt.x, 1.1, pump.handleAt.z) : P(0, 1, 0); return [{ p: h, t: '펌프 손잡이를 눌러' }, { p: at(goalItem('stove')), t: `${st.boilAt}초 전에 화덕 불을 꺼요` }]; }
   }
   return [];
@@ -306,7 +314,7 @@ async function playStageIntro() {
   await cutWait(900); if (!alive()) return finishCut(tk);
   faceShot(1.7, 1.05); halmae.expr('stir', .25); audio.sfx('stir');
   await cutWait(350); if (!alive()) return finishCut(tk);
-  const line = stage.id === 5 ? LINES.stage5Start : (LINES.talk[save.variant] || LINES.talk.both);
+  const line = stage.id === 5 ? LINES.stage5Start : stage.goal === 'sabotage' ? LINES.chulsoo : (LINES.talk[save.variant] || LINES.talk.both);
   cutBars(true, line); audio.sfx('mumble');
   await cutWait(1500); if (!alive()) return finishCut(tk);
   halmae.expr('sleep', .4); cutBars(true);
@@ -877,14 +885,36 @@ function overlayFor(type, pl) {
       const up = new THREE.Mesh(new THREE.ConeGeometry(.08, .22, 10), new THREE.MeshBasicMaterial({ color: '#16a34a', transparent: true, opacity: .6 })); up.position.set(0, .62, 0); g.add(up);
       break;
     }
+    case 'cart': { // 손잡이 끝 물건이 날아가는 쪽
+      const a = add(new THREE.PlaneGeometry(.1, .9), '#ea580c', .5); a.position.set(0, .02, TUNE.cartHandle + .55);
+      const tip = add(new THREE.CircleGeometry(.16, 3), '#ea580c', .6); tip.rotation.z = Math.PI / 2; tip.position.set(0, .02, TUNE.cartHandle + 1.05);
+      const r = add(new THREE.RingGeometry(TUNE.flingReach - .05, TUNE.flingReach, 32), '#ea580c', .55); r.position.set(0, .02, TUNE.cartHandle);
+      const l = label('날아가는 쪽', '#c2410c'); l.scale.multiplyScalar(.7); l.position.set(0, .5, TUNE.cartHandle + .9); g.add(l);
+      break;
+    }
     case 'cooker': { const c = new THREE.Mesh(new THREE.CylinderGeometry(TUNE.steamRadius, TUNE.steamRadius, TUNE.steamTop, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: .18, depthWrite: false, side: THREE.DoubleSide })); c.position.y = TUNE.steamTop / 2 + .35; g.add(c); break; }
   }
   return g;
 }
 
-async function makeItem(pl, fixed) {
+// 에셋 저장소에 없는 소품(철대문)은 여기서 간단히 만들어요.
+function makeGateAsset() {
+  const root = new THREE.Group(), door = new THREE.Group(); root.add(door);
+  const iron = new THREE.MeshStandardMaterial({ color: '#3d6763', roughness: .55, metalness: .45 });
+  const rust = new THREE.MeshStandardMaterial({ color: '#7a4a2e', roughness: .8, metalness: .3 });
+  const stone = new THREE.MeshStandardMaterial({ color: '#a8a196', roughness: .95 });
+  const box = (g, w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; g.add(b); return b; };
+  for (const x of [-1.07, 1.07]) { box(root, .26, 1.9, .3, stone, x, .95, 0); box(root, .34, .08, .38, stone, x, 1.94, 0); }
+  box(door, 1.86, .07, .06, iron, 0, .12, 0); box(door, 1.86, .07, .06, iron, 0, 1.5, 0); box(door, 1.86, .05, .05, iron, 0, .8, 0);
+  for (let i = 0; i < 15; i++) box(door, .03, 1.38, .03, i % 5 === 2 ? rust : iron, -.88 + i * .1257, .81, 0);
+  box(door, .05, 1.45, .07, iron, 0, .81, 0);
+  const plate = box(door, .5, .32, .04, iron, -.45, .8, .03); plate.material = iron;
+  let gag = -1;
+  return { root, parts: { door }, update(dt) { if (gag < 0) return; gag += dt; const k = Math.max(0, 1 - gag / .8); door.position.z = Math.sin(gag * 48) * .05 * k; door.rotation.z = Math.sin(gag * 37) * .012 * k; if (k === 0) gag = -1; }, playGag() { gag = 0; }, dispose() { root.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } };
+}
+async function makeItem(pl, fixed, rig = false) {
   const def = PROPS[pl.type];
-  const asset = await A.createPropAsset(pl.type);
+  const asset = def.proc ? makeGateAsset() : await A.createPropAsset(pl.type);
   asset.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const group = new THREE.Group();
   const inner = new THREE.Group(); inner.add(asset.root); group.add(inner);
@@ -918,8 +948,8 @@ async function makeItem(pl, fixed) {
   const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
   it.pick = new THREE.Mesh(new THREE.BoxGeometry(Math.max(size.x, .5), Math.max(size.y, .4), Math.max(size.z, .5)), new THREE.MeshBasicMaterial({ visible: false }));
   it.pick.position.copy(ctr); it.pick.userData.item = it; group.add(it.pick);
-  if (fixed) {
-    const pin = label('고정', '#6b6352'); pin.scale.multiplyScalar(.75); pin.position.set(0, size.y + .25, 0); pin.material.opacity = .8; group.add(pin); it.pin = pin;
+  if (fixed || rig) {
+    const pin = label(rig ? '철수 장치' : '고정', rig ? '#9a3412' : '#6b6352'); pin.scale.multiplyScalar(.75); pin.position.set(0, size.y + .25, 0); pin.material.opacity = .8; group.add(pin); it.pin = pin;
   }
   scene.add(group);
   applyPose(it);
@@ -948,8 +978,17 @@ function applyPose(it) {
   const { pl } = it;
   it.group.position.set(pl.x, pl.y || 0, pl.z);
   it.group.rotation.set(0, yawOf(pl.rot), 0);
+  if (it.tipRider) { const [tx, tz] = toWorld(pl, 0, TUNE.cartHandle); it.tipRider.pl.x = +tx.toFixed(3); it.tipRider.pl.z = +tz.toFixed(3); applyPose(it.tipRider); } // 리어카 손잡이 끝 물건은 같이 움직여요
   if (it === selected) placeGizmo(it);
 }
+// ── 8판 "1수": 소품 1개 놓기, 또는 철수 장치 1개 옮기기·돌리기 ──
+function rigMoved(i) {
+  if (i.riderOf) { const [tx, tz] = toWorld(i.riderOf.pl, 0, TUNE.cartHandle); return Math.hypot(i.pl.x - tx, i.pl.z - tz) > .01; }
+  return Math.hypot(i.pl.x - i.home.x, i.pl.z - i.home.z) > .01 || i.pl.rot !== i.home.rot;
+}
+function movesUsed() { return items.filter(i => !i.fixed && !i.rig).length + items.filter(i => i.rig && rigMoved(i)).length; }
+const overMoves = () => stage?.moves != null && movesUsed() > stage.moves;
+function movesToast() { toast(`이 판은 ${stage.moves}수만 쓸 수 있어요. 바꾼 걸 되돌리거나 "처음대로"를 눌러요`, 2400); audio.sfx('fail'); }
 // ── 쌓기: 받침(호족반, 장독, 밥솥) 위에 작은 물건(고무신, 도시락, 놋주발, 밥솥)을 올려요 ──
 function baseUnder(it, x, z) {
   if (!it.def.stackable) return null;
@@ -988,7 +1027,7 @@ function canPlace(pl, ignore) {
     if (x - r < YARD.minX - .3 || x + r > YARD.maxX + .3 || z < YARD.minZ - .15 || z > YARD.maxZ + .1) return false;
     for (const [bx, bz, hx, hz] of staticBlocks()) if (Math.abs(x - bx) < hx + r * .8 && Math.abs(z - bz) < hz + r * .8) return false;
     for (const it of items) {
-      if (it === ignore || stackedPair(pl, it.pl) || (drag?.riders || []).includes(it)) continue;
+      if (it === ignore || it === ignore?.tipRider || stackedPair(pl, it.pl) || (drag?.riders || []).includes(it)) continue;
       for (const [ox, oz, or] of footprintCircles(it.pl)) if (Math.hypot(x - ox, z - oz) < (r + or) * .82) return false;
     }
   }
@@ -1010,12 +1049,22 @@ async function loadStage(id) {
   buildingVis.length = 0;
   for (const [i, bd] of (stage.buildings || []).entries()) { const v = await buildBuilding(bd, i); buildingVis.push(v); stageDeco.add(v.group); }
   setTime(stage.time || (stage.sunset ? 'dusk' : 'noon'));
-  for (const f of stage.fixtures) items.push(await makeItem({ ...f, fixed: true }, true));
+  for (const f of stage.fixtures) {
+    const it = await makeItem({ ...f, fixed: !f.rig }, !f.rig, !!f.rig);
+    if (f.rig) { it.rig = true; it.home = { x: f.x, z: f.z, rot: f.rot }; }
+    items.push(it);
+  }
+  for (const c of items.filter(i => i.rig && i.pl.type === 'cart')) { // 손잡이 끝에 놓인 물건은 리어카를 따라가요
+    const [tx, tz] = toWorld(c.pl, 0, TUNE.cartHandle);
+    c.tipRider = items.find(o => o !== c && Math.hypot(o.pl.x - tx, o.pl.z - tz) < .2) || null;
+    if (c.tipRider) c.tipRider.riderOf = c;
+  }
   const saved = (() => { try { return JSON.parse(localStorage.getItem('gw-layout-' + id) || 'null'); } catch { return null; } })();
   if (params.has('solution')) {
     const { SOLUTIONS } = await import('../tools/solutions.js');
     const sol = SOLUTIONS[id]?.[+params.get('solution') || 0];
     if (sol) for (const p of sol.props) items.push(await makeItem({ opt: 'on', ...p }, false));
+    if (sol?.fix) for (const [k, v] of Object.entries(sol.fix)) { Object.assign(items[k].pl, v); applyPose(items[k]); }
     if (sol?.answer) stage.answer = sol.answer;
   } else if (saved) {
     let hands = 0;
@@ -1023,6 +1072,7 @@ async function loadStage(id) {
       if (p.throwPower) { if (hands >= (stage.hands || 0)) { p.throwPower = 0; p.throwAt = 0; } else hands++; }
       items.push(await makeItem(p, false));
     }
+    for (const p of saved) if (p.rigIdx != null && items[p.rigIdx]?.rig) { Object.assign(items[p.rigIdx].pl, { x: p.x, z: p.z, rot: p.rot }); applyPose(items[p.rigIdx]); }
   }
   layHalmae(halmae);
   mode = 'edit';
@@ -1060,8 +1110,9 @@ async function buildBuilding(bd, i) {
 }
 function resetBuildings() { for (const v of buildingVis) { v.stream.visible = false; v.flowEnd = 0; v.overlay.visible = true; } }
 function saveLayout() {
-  const list = items.filter(i => !i.fixed).map(i => ({ type: i.pl.type, x: +i.pl.x.toFixed(3), z: +i.pl.z.toFixed(3), y: i.pl.y || 0, power: i.pl.power, rot: i.pl.rot, opt: i.pl.opt, throwPower: i.pl.throwPower || 0, throwAt: i.pl.throwAt || 0 }));
-  try { localStorage.setItem('gw-layout-' + stage.id, JSON.stringify(list)); } catch { /* 무시 */ }
+  const rigs = items.filter(i => i.rig && rigMoved(i)).map(i => ({ rigIdx: items.indexOf(i), x: +i.pl.x.toFixed(3), z: +i.pl.z.toFixed(3), rot: i.pl.rot }));
+  const list = items.filter(i => !i.fixed && !i.rig).map(i => ({ type: i.pl.type, x: +i.pl.x.toFixed(3), z: +i.pl.z.toFixed(3), y: i.pl.y || 0, power: i.pl.power, rot: i.pl.rot, opt: i.pl.opt, throwPower: i.pl.throwPower || 0, throwAt: i.pl.throwAt || 0 }));
+  try { localStorage.setItem('gw-layout-' + stage.id, JSON.stringify([...list, ...rigs])); } catch { /* 무시 */ }
 }
 // ── 색 테마 (컬러칩) ──
 let theme = THEMES[params.get('theme')] ? params.get('theme') : THEMES[save.theme] ? save.theme : DEFAULT_THEME;
@@ -1120,6 +1171,7 @@ function renderHud() {
   }
   $('stage-hint').textContent = stage.hint;
   $('stage-hint').classList.add('hidden');
+  $('clear').textContent = stage.moves != null ? '처음대로' : '비우기';
   $('hint-btn').textContent = '힌트 보기';
   renderDrawer();
   updateMeters();
@@ -1158,7 +1210,10 @@ function updateMeters() {
   $('chain').textContent = `연쇄 ${sim ? sim.chain.length : 0}`;
   const hc = $('hands-chip');
   hc.classList.toggle('hidden', !stage.hands);
-  hc.textContent = `✋ 손 ${handsUsed()} / ${stage.hands || 0}`;
+  hc.innerHTML = `${UI.hand} 손 ${handsUsed()} / ${stage.hands || 0}`;
+  const mc = $('moves-chip');
+  mc.classList.toggle('hidden', stage.moves == null);
+  if (stage.moves != null) { const u = movesUsed(); mc.textContent = `수 ${u} / ${stage.moves}`; mc.classList.toggle('full', u >= stage.moves); }
   setGaugeFace(g);
   $('timer').textContent = `${t.toFixed(1)} / ${stage.limit}초`;
   const ev = $('event-chip');
@@ -1226,7 +1281,9 @@ function rotDragMove(x, y) {
   if (r === selected.pl.rot) return;
   const old = selected.pl.rot; selected.pl.rot = r;
   if (!canPlace(selected.pl, selected)) { selected.pl.rot = old; return; }
-  applyPose(selected); audio.sfx('rotate'); kick(selected, 0, 1.2);
+  applyPose(selected);
+  if (overMoves()) { selected.pl.rot = old; applyPose(selected); if (!rotDragMove.warned) { rotDragMove.warned = true; movesToast(); setTimeout(() => { rotDragMove.warned = false; }, 2500); } return; }
+  audio.sfx('rotate'); kick(selected, 0, 1.2); updateMeters();
 }
 function selectItem(it) {
   if (selected) selected.ring.visible = false;
@@ -1234,20 +1291,21 @@ function selectItem(it) {
   const tools = $('select-tools');
   if (!it || mode !== 'edit') { tools.classList.add('hidden'); return; }
   const d = it.def;
-  $('sel-name').textContent = d.name + (it.fixed ? ' (고정)' : '');
+  $('sel-name').textContent = d.name + (it.fixed ? ' (고정)' : it.rig ? ' (철수 장치)' : '');
   $('sel-info').textContent = `받으면: ${d.input}. 하는 일: ${d.output}. 소음 ${d.noise}.`;
-  for (const id of ['rot-left', 'rot-right', 'sel-remove']) $(id).classList.toggle('hidden', !!it.fixed);
+  for (const id of ['rot-left', 'rot-right']) $(id).classList.toggle('hidden', !!it.fixed);
+  $('sel-remove').classList.toggle('hidden', !!(it.fixed || it.rig));
   const opt = $('opt-toggle');
-  if (d.options && !it.fixed) { opt.classList.remove('hidden'); opt.textContent = (d.options.find(o => o[0] === (it.pl.opt || 'on')) || d.options[0])[1] + ' ⇄'; }
+  if (d.options && !it.fixed && !it.rig) { opt.classList.remove('hidden'); opt.textContent = (d.options.find(o => o[0] === (it.pl.opt || 'on')) || d.options[0])[1] + ' ⇄'; }
   else opt.classList.add('hidden');
-  const isFan = it.pl.type === 'fan' && !it.fixed;
+  const isFan = it.pl.type === 'fan' && !it.fixed && !it.rig;
   $('fan-power').classList.toggle('hidden', !isFan);
   if (isFan) { const pw = it.pl.power || 2; $('fan-power').innerHTML = `바람 <b>${WIND_NAMES[pw]}</b> <i class="pw">${'▮'.repeat(pw)}${'▯'.repeat(3 - pw)}</i>`; }
-  const canThrow = d.throwable && !it.fixed;
+  const canThrow = d.throwable && !it.fixed && !it.rig;
   $('throw-power').classList.toggle('hidden', !canThrow);
   $('throw-time').classList.toggle('hidden', !canThrow || !(it.pl.throwPower | 0));
   if (canThrow) {
-    $('throw-power').textContent = `✋ 던지기: ${POWER_NAMES[it.pl.throwPower | 0]}`;
+    $('throw-power').innerHTML = `${UI.hand} 던지기: ${POWER_NAMES[it.pl.throwPower | 0]}`;
     $('throw-power').setAttribute('aria-pressed', (it.pl.throwPower | 0) > 0);
     $('throw-time').textContent = `⏱ ${it.pl.throwAt || 0}초에`;
   }
@@ -1259,11 +1317,13 @@ function rotateSelected(dir) {
   const pl = selected.pl, old = pl.rot;
   pl.rot = (pl.rot + dir + 8) % 8;
   if (!canPlace(pl, selected)) { pl.rot = old; toast('돌릴 자리가 없어요'); return; }
-  applyPose(selected); audio.sfx('rotate'); saveLayout();
+  applyPose(selected);
+  if (overMoves()) { pl.rot = old; applyPose(selected); movesToast(); return; }
+  audio.sfx('rotate'); saveLayout(); updateMeters();
 }
 $('rot-left').onclick = () => rotateSelected(1);
 $('rot-right').onclick = () => rotateSelected(-1);
-$('sel-remove').onclick = () => { if (selected) { removeItem(selected); audio.sfx('remove'); selectItem(null); saveLayout(); } };
+$('sel-remove').onclick = () => { if (selected && !selected.rig) { removeItem(selected); audio.sfx('remove'); selectItem(null); saveLayout(); } };
 $('throw-power').onclick = () => {
   if (!selected) return;
   const pl = selected.pl, next = ((pl.throwPower | 0) + 1) % 4;
@@ -1315,6 +1375,7 @@ function overDrawer(y) { const r = $('drawer').getBoundingClientRect(); return y
 
 async function startDrawerDrag(e, type) {
   if (mode !== 'edit') { toast('멈춤을 누른 뒤에 놓을 수 있어요'); return; }
+  if (stage.moves != null && movesUsed() >= stage.moves) { movesToast(); return; }
   e.preventDefault(); hideTip();
   audio.unlockAudio();
   const pl = { type, x: 0, z: 1, y: 0, rot: type === 'fan' ? 4 : 0, opt: PROPS[type].options ? 'on' : undefined, power: type === 'fan' ? 2 : undefined };
@@ -1358,8 +1419,12 @@ function endDrag(cancel) {
     saveLayout();
     return;
   }
+  if (overMoves()) {
+    if (d.fromDrawer) { removeItem(it); selectItem(null); } else { Object.assign(it.pl, d.orig); applyPose(it); }
+    movesToast(); saveLayout(); updateMeters(); return;
+  }
   audio.sfx('place'); if (d.base) { kick(d.base, -1.5, 2); toast(`${d.base.def.name} 위에 올렸어요`); }
-  selectItem(it); saveLayout();
+  selectItem(it); saveLayout(); updateMeters();
 }
 addEventListener('pointermove', e => {
   if (rotDrag && e.pointerId === rotDrag.id) { rotDragMove(e.clientX, e.clientY); return; }
@@ -1477,6 +1542,8 @@ $('cam-in').onclick = () => nudgeView({ zoom: viewGoal.zoom * 1.25 });
 $('cam-out').onclick = () => nudgeView({ zoom: viewGoal.zoom / 1.25 });
 $('cam-home').onclick = () => resetView();
 addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (!$('settings').classList.contains('hidden')) closeSettings(); else if (!cut.on && $('loading').classList.contains('hidden')) openSettings(); e.preventDefault(); return; }
+  if (!$('settings').classList.contains('hidden')) return;
   if (cut.on) { skipCut(); e.preventDefault(); return; }
   if (e.target.closest?.('input,textarea')) return;
   if (e.code === 'Space' && !$('hud').classList.contains('hidden') && $('result').classList.contains('hidden')) { e.preventDefault(); togglePlay(); }
@@ -1495,11 +1562,64 @@ addEventListener('keydown', e => {
 // ── 재생 ──
 $('play').onclick = () => togglePlay();
 $('speed').onclick = () => { speed = speed === 1 ? 2 : 1; $('speed').setAttribute('aria-pressed', speed === 2); };
-$('clear').onclick = () => { if (mode !== 'edit') return; for (const it of items.filter(i => !i.fixed)) removeItem(it); selectItem(null); saveLayout(); audio.sfx('remove'); };
-$('mute').onclick = () => { audio.setMuted(!audio.isMuted()); syncMute(); };
-$('quality').onclick = $('quality-select').onclick = () => { audio.sfx('rec'); cycleQuality(); };
-syncQualityButton();
-function syncMute() { const m = audio.isMuted(); $('mute').textContent = m ? '소리 끔' : '소리 켬'; $('mute').setAttribute('aria-pressed', m); $('title-mute').textContent = m ? '🔇 소리 끔' : '🔊 소리 켬'; $('title-mute').setAttribute('aria-pressed', m); }
+$('clear').onclick = () => {
+  if (mode !== 'edit') return;
+  for (const it of items.filter(i => !i.fixed && !i.rig)) removeItem(it);
+  for (const it of items.filter(i => i.rig)) { Object.assign(it.pl, it.home); applyPose(it); } // 철수 장치는 처음 자리로
+  for (const it of items.filter(i => i.tipRider)) applyPose(it);
+  selectItem(null); saveLayout(); updateMeters(); audio.sfx('remove');
+};
+function syncMute() {
+  const m = audio.isMuted();
+  $('title-mute').innerHTML = m ? UI.mute : UI.sound; $('title-mute').setAttribute('aria-pressed', m); $('title-mute').title = m ? '소리 꺼짐' : '소리 켜짐';
+  $('set-mute').textContent = m ? '끔' : '켬'; $('set-mute').setAttribute('aria-pressed', !m);
+}
+// ── 설정 ──
+const PREFS_KEY = 'gw-prefs';
+const prefs = { shake: true, chainCam: true };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch { /* 기억 못 해도 돼요 */ }
+const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* 무시 */ } };
+let paused = false; // 재생 중에 설정을 열면 시뮬레이션을 잠깐 멈춰요
+function syncToggle(id, on) { $(id).setAttribute('aria-pressed', on); $(id).textContent = on ? '켬' : '끔'; }
+function renderThemeRow() {
+  const tr = $('theme-row'); tr.innerHTML = '';
+  for (const k of THEME_ORDER) {
+    const b = document.createElement('button'); b.className = 'theme-btn'; b.setAttribute('aria-pressed', k === theme);
+    b.innerHTML = `<i>${THEMES[k].chips.slice(0, 4).map(c => `<s style="background:${c}"></s>`).join('')}</i>${THEMES[k].name}`;
+    b.onclick = () => { applyTheme(k); save.theme = k; writeSave(); audio.sfx('click'); renderThemeRow(); };
+    tr.appendChild(b);
+  }
+}
+function setTab(name) {
+  document.querySelectorAll('.set-tabs [role=tab]').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === name));
+  document.querySelectorAll('.set-pane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== name));
+}
+function openSettings(tab) {
+  audio.unlockAudio();
+  const v = audio.getVolume();
+  $('set-music').value = Math.round(v.music * 100); $('set-music-v').textContent = $('set-music').value;
+  $('set-sfx').value = Math.round(v.sfx * 100); $('set-sfx-v').textContent = $('set-sfx').value;
+  syncMute(); syncQualityButton(); syncToggle('set-shake', prefs.shake); syncToggle('set-chaincam', prefs.chainCam); renderThemeRow();
+  if (tab) setTab(tab);
+  paused = mode === 'play';
+  $('settings').classList.remove('hidden'); audio.sfx('click');
+  $('set-done').textContent = paused ? '이어서 재생' : '닫기';
+  setTimeout(() => $('set-done').focus(), 30);
+}
+function closeSettings() { if ($('settings').classList.contains('hidden')) return; $('settings').classList.add('hidden'); paused = false; clock.update(); audio.sfx('click'); }
+document.querySelectorAll('.set-tabs [role=tab]').forEach(t => { t.onclick = () => { setTab(t.dataset.tab); audio.sfx('click'); }; });
+$('set-close').innerHTML = UI.close; $('set-close').onclick = closeSettings; $('set-done').onclick = closeSettings;
+$('settings').addEventListener('pointerdown', e => { if (e.target === $('settings')) closeSettings(); });
+$('set-mute').onclick = () => { audio.setMuted(!audio.isMuted()); syncMute(); };
+$('set-music').oninput = () => { audio.setVolume('music', $('set-music').value / 100); $('set-music-v').textContent = $('set-music').value; };
+$('set-sfx').oninput = () => { audio.setVolume('sfx', $('set-sfx').value / 100); $('set-sfx-v').textContent = $('set-sfx').value; };
+$('set-sfx').onchange = () => audio.sfx('clang', null, .6);
+$('set-shake').onclick = () => { prefs.shake = !prefs.shake; savePrefs(); syncToggle('set-shake', prefs.shake); };
+$('set-chaincam').onclick = () => { prefs.chainCam = !prefs.chainCam; savePrefs(); syncToggle('set-chaincam', prefs.chainCam); };
+for (const id of ['title-settings', 'select-settings']) { $(id).insertAdjacentHTML('afterbegin', UI.gear); $(id).onclick = () => openSettings(); }
+$('hud-settings').innerHTML = UI.gear; $('hud-settings').onclick = () => openSettings();
+$('menu').innerHTML = UI.map;
+$('rot-left').innerHTML = UI.rotL; $('rot-right').innerHTML = UI.rotR;
 syncMute();
 $('hint-btn').onclick = () => { const h = $('stage-hint'); h.classList.toggle('hidden'); $('hint-btn').textContent = h.classList.contains('hidden') ? '힌트 보기' : '힌트 숨기기'; };
 $('menu').onclick = () => { stopPlay(true); showSelect(); };
@@ -1521,15 +1641,19 @@ function startPlay() {
   for (const v of buildingVis) v.overlay.visible = false;
   halmae.say('');
   setPip(true); updatePip(0);
+  document.body.classList.add('playing');
+  { const c = $('clap'); c.classList.remove('on'); void c.offsetWidth; c.classList.add('on'); clearTimeout(startPlay.t); startPlay.t = setTimeout(() => c.classList.remove('on'), 900); }
   audio.sfx('start'); audio.setTempo(120);
   updatePlayButton();
 }
 function stopPlay(silent) {
   if (sim) { sim.dispose(); sim = null; }
   if (mode === 'play' || mode === 'result') mode = 'edit';
+  document.body.classList.remove('playing');
   $('result').classList.add('hidden');
   for (const it of items) {
-    applyPose(it); it.inner.position.set(0, 0, 0);
+    applyPose(it); it.inner.position.set(0, 0, 0); it.inner.rotation.set(0, 0, 0); it.fallT = it.flingT = null;
+    if (it.pl.type === 'bike' && it.asset.parts?.load) it.asset.parts.load.visible = true;
     it.group.visible = true; it.asset.root.visible = true;
     it.overlay.visible = true; if (it.pin) it.pin.visible = true;
     if (it.flyer) { scene.remove(it.flyer); it.flyer = null; it.asset.parts.pants.visible = true; }
@@ -1540,7 +1664,7 @@ function stopPlay(silent) {
   resetBuildings();
   for (const fx of effects) fx.dispose(); effects.length = 0; clearJiggles(); hitStopUntil = 0;
   rain.visible = false;
-  slowmo = { until: 0, used: false }; chainCam.endT = 0; camEase = 12; clearMood(); if (ringMesh) ringMesh.visible = false; setCrisis(false); endCine(); setPip(false);
+  slowmo = { until: 0, used: false }; chainCam.endT = 0; camEase = 12; clearMood(); if (ringMesh) ringMesh.visible = false; for (const m of jugMeshes) m.visible = false; setCrisis(false); endCine(); setPip(false);
   if (halmae && stage) { halmae.stand(); layHalmae(halmae); halmae.say(''); }
   audio.setTempo(90); audio.duckBgm(false); if (!silent) { audio.startBgm(90); if (stage) audio.setAmbience(stage.sunset ? 'dusk' : 'day'); }
   if (stage) { updateMeters(); updatePlayButton(); }
@@ -1657,6 +1781,7 @@ function handleEvent(e) {
       audio.sfx('shatter', it?.group.position); audio.impact('glass', 'stone', 6, it?.group.position, .9); audio.impact('brass', 'dirt', 5, it?.group.position, .7); hitStop(110); floatText('쨍그랑!', e.x, 1.1, e.z, '#b45309');
       puff(e.x, .2, e.z, '#e6c25a', 22, 2.2, 1.3); ripple(e.x, e.z, 1.8, '#f59e0b', .6);
       it.group.visible = false; shakeScreen(.25);
+      if (stage.goal === 'sabotage' && it?.pl.tag === 'goal') setTimeout(() => halmae.say(LINES.shattered, true), 250);
       break;
     }
     case 'land': { const l = lvOf(e); audio.sfx('land', it?.group.position, .35 + .75 * l); audio.impact('rubber', 'dirt', e.speed || 3, it?.group.position); kick(it, 1.2 + 3 * l, 1); if (it) puff(it.group.position.x, .05, it.group.position.z, '#d8c29a', 3 + Math.round(9 * l), .5 + .6 * l, .6); break; }
@@ -1713,6 +1838,21 @@ function handleEvent(e) {
       if (e.covered) halmae.say(LINES.whistle);
       break;
     }
+    case 'topple': { // 짐자전거가 쓰러지며 말통이 굴러가요
+      it.fallT = e.t; if (it.asset.parts?.load) it.asset.parts.load.visible = false;
+      const c = it.group.position; audio.sfx('thud', c); audio.impact('metal', 'dirt', 5, c); hitStop(70);
+      floatText('와장창!', c.x, 1.2, c.z, '#7c2d12'); puff(c.x, .1, c.z - .3, '#d8c29a', 16, 1.4, .9); shakeScreen(.15);
+      break;
+    }
+    case 'fling': { // 리어카 손잡이가 솟아요
+      it.flingT = e.t; const c = it.group.position;
+      audio.impact('metal', 'wood', 5, c); audio.sfx('hop', c, .8); kick(it, 1.5, 0);
+      const [tx, tz] = toWorld(it.pl, 0, TUNE.cartHandle); floatText('번쩍!', tx, 1.2, tz, '#c2410c'); puff(c.x, .05, c.z, '#d8c29a', 10, 1, .7);
+      for (const o of items) if (o.riderOf === it) trail(o, '#fde68a', 1.2);
+      break;
+    }
+    case 'bang': { it.asset.playGag(); const c = it.group.position; audio.sfx('clang', c, 1); audio.impact('metal', 'metal', 6, c); shakeScreen(.2); floatText('쾅!', c.x, 1.9, c.z, '#334155'); ripple(c.x, c.z, 1.6, '#64748b', .6); break; }
+    case 'catch': { audio.sfx('ding'); setTimeout(() => audio.sfx('star'), 160); floatText('쏙! 소쿠리에', e.x, 1.1, e.z, '#15803d'); ripple(e.x, e.z, 1, '#22c55e', .7); if (it) kick(it, 1.5, 3); break; }
     case 'bump-halmae': floatText('할매를 건드림!', HALMAE_HEAD.x, 1.3, HALMAE_HEAD.z, '#d6342c'); break;
     case 'rain': rain.visible = true; audio.sfx('rain'); break;
     case 'wake': break;
@@ -1729,19 +1869,19 @@ function showCombo(n, name) {
   clearTimeout(comboTimer); comboTimer = setTimeout(() => el.classList.remove('on'), 1100);
 }
 let shake = 0;
-function shakeScreen(amount) { shake = Math.max(shake, amount); }
+function shakeScreen(amount) { if (prefs.shake) shake = Math.max(shake, amount); }
 function showBanner() {
   const el = $('banner');
   const fresh = stage.unlock.map(t => PROPS[t].name).join(', ');
   el.innerHTML = `<small>${stage.id}판</small><b>${stage.name}</b><p>${stage.brief}</p>` +
-    `<div class="banner-tags">${fresh ? `<span>새 소품: ${fresh}</span>` : ''}${stage.hands ? `<span>✋ 던지기 ${stage.hands}번</span>` : ''}${(stage.obstacles || []).length ? `<span>고정 장애물 ${stage.obstacles.length}개</span>` : ''}</div>`;
+    `<div class="banner-tags">${fresh ? `<span>새 소품: ${fresh}</span>` : ''}${stage.hands ? `<span>${UI.hand} 던지기 ${stage.hands}번</span>` : ''}${(stage.obstacles || []).length ? `<span>고정 장애물 ${stage.obstacles.length}개</span>` : ''}</div>`;
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   clearTimeout(showBanner.t); showBanner.t = setTimeout(() => el.classList.remove('on'), 2600);
 }
-const FACES = [[99.95, '😫'], [90, '😡'], [60, '😠'], [30, '😪'], [0, '😴']];
+const FACES = [[99.95, 'wake'], [90, 'hot'], [60, 'warn'], [30, 'stir'], [0, 'calm']];
 function setGaugeFace(g) {
   const f = FACES.find(([v]) => g >= v)[1], el = $('gauge-face');
-  if (el.textContent !== f) el.textContent = f;
+  if (el.dataset.f !== f) { el.dataset.f = f; el.innerHTML = FACES_SVG[f]; }
   document.querySelector('.meters').classList.toggle('shaky', g >= 60 && g < 99.95);
   if (mode === 'play') setCrisis(g >= 90 && g < 99.95);
   updatePip(g);
@@ -1861,7 +2001,7 @@ function tickNearMiss() {
 // 연쇄가 이어지면 카메라가 방금 움직인 소품 쪽으로 부드럽게 따라가요. 1.4초 동안 다음 연쇄가 없으면 원래 시점으로 돌아와요.
 const chainCam = { last: 0, endT: 0 };
 function chainCamTo(it) {
-  if (!it || cut.on || crisis || mode !== 'play') return;
+  if (!it || cut.on || crisis || mode !== 'play' || !prefs.chainCam) return;
   const now = sim ? sim.t : 0; // 시뮬레이션 시각 기준이라 느린 기기나 슬로모션에서도 박자가 같아요
   chainCam.endT = now + 1.4;
   if (chainCam.last && now - chainCam.last < .35) return;
@@ -1947,6 +2087,7 @@ async function onEnd(e) {
     goal: '', broken: '장독이 깨졌어요. 세게 부딪히지 않게 해 보세요.',
     timeout: '시간이 다 됐어요. 연쇄가 목표까지 닿지 않았어요.',
     rain: '소나기가 왔는데 아직 처마 밑에 안 들어간 물건이 있어요.',
+    shattered: '놋주발이 떨어져 깨졌어요. 리어카가 던지는 쪽을 바꾸거나, 떨어지는 길을 막아 보세요.',
   }[e.reason];
   if (reasonText) msg = reasonText;
   if (msg === quote) msg = '';
@@ -1995,12 +2136,14 @@ $('result-next').onclick = async () => {
 // ── 화면 전환 ──
 // 스테이지 카드마다 목표 아이콘과 한 줄 목표를 붙여요.
 const STAGE_LOOK = {
-  basket: { icon: '🧺', goal: '몸빼 → 소쿠리' },
-  stone: { icon: '👟', goal: '고무신 → 댓돌' },
-  broadcast: { icon: '📢', goal: '방송 끝까지 잠 지키기' },
-  eave: { icon: '🌧️', goal: '빨래·고무신 → 처마 밑' },
-  wake: { icon: '💥', goal: '뻥튀기로 할매 깨우기' },
-  defuse: { icon: '🫖', goal: '주전자 끓기 전 불 끄기' },
+  basket: { goal: '몸빼 → 소쿠리' },
+  stone: { goal: '고무신 → 댓돌' },
+  broadcast: { goal: '방송 끝까지 잠 지키기' },
+  eave: { goal: '빨래·고무신 → 처마 밑' },
+  wake: { goal: '뻥튀기로 할매 깨우기' },
+  defuse: { goal: '주전자 끓기 전 불 끄기' },
+  find: { goal: '잠꼬대 듣고 가락지 찾기' },
+  sabotage: { goal: '철수 장치 1수로 고치기' },
 };
 let selChapter = null;
 function showSelect() {
@@ -2017,7 +2160,7 @@ function showSelect() {
   for (const c of chs) {
     const st = STAGES.filter(x => (x.chapter || 1) === c), got = st.reduce((n, x) => n + (save.stars[x.id] || []).length, 0);
     const t = document.createElement('button'); t.className = 'ch-tab'; t.setAttribute('aria-pressed', c === selChapter); t.disabled = !openCh(c);
-    t.innerHTML = `${openCh(c) ? '' : '🔒 '}${CHAPTERS[c] || c + '장'} <small>★ ${got}/${st.length * 3}</small>`;
+    t.innerHTML = `${openCh(c) ? '' : '<i class="ch-lock">' + ICONS.lock + '</i>'}${CHAPTERS[c] || c + '장'} <small>★ ${got}/${st.length * 3}</small>`;
     t.onclick = () => { selChapter = c; audio.sfx('click'); showSelect(); };
     tabs.appendChild(t);
   }
@@ -2049,13 +2192,6 @@ function showSelect() {
     list.appendChild(b);
   }
   $('star-total').innerHTML = `<i>★</i> ${total} <small>/ ${STAGES.length * 3}</small>`;
-  const tr = $('theme-row'); tr.innerHTML = '';
-  for (const k of THEME_ORDER) {
-    const b = document.createElement('button'); b.className = 'theme-btn'; b.setAttribute('aria-pressed', k === theme);
-    b.innerHTML = `<i>${THEMES[k].chips.slice(0, 4).map(c => `<s style="background:${c}"></s>`).join('')}</i>${THEMES[k].name}`;
-    b.onclick = () => { applyTheme(k); save.theme = k; writeSave(); audio.sfx('click'); showSelect(); };
-    tr.appendChild(b);
-  }
   $('select').classList.remove('hidden');
 }
 // ── 인트로 화면 ──
@@ -2109,7 +2245,7 @@ function frame() {
   probeQuality(rawDt);
   if (quality.level === 'mid') renderer.shadowMap.needsUpdate = (quality.tick = (quality.tick || 0) + 1) % 2 === 0;
   if (window.__freeze) { tickCamera(dt); placeBubble(); renderer.render(scene, camera); if (pip.on && halmae) renderPip(0); requestAnimationFrame(frame); return; } // 시안 캡처용 정지
-  if (mode === 'play' && sim) {
+  if (mode === 'play' && sim && !paused) {
     const slow = performance.now() < slowmo.until;
     $('slowmo').classList.toggle('on', slow);
     simAcc += performance.now() < hitStopUntil ? 0 : dt * speed * (slow ? .3 : 1);
@@ -2125,6 +2261,7 @@ function frame() {
   }
   const adt = dt * (mode === 'play' ? speed * (performance.now() < slowmo.until ? .3 : 1) : 1);
   for (const it of items) it.asset.update(adt);
+  tickRig();
   for (const v of buildingVis) { v.asset.update?.(adt, performance.now() / 1000); if (v.stream.visible) { v.stream.material.opacity = .75 + Math.sin(performance.now() / 50) * .1; if (!sim || (mode === 'play' && sim.t > v.flowEnd)) v.stream.visible = false; else if (Math.random() < .3) puff(v.target.x, .05, v.target.z, '#bfe3f7', 2, .5, .4); } }
   tickJiggles(dt); tickFlinch(dt); tickMood(dt); ambient.update(dt);
   for (const it of items) if (it.blob) { const p = it.group.position, k = Math.max(.25, 1 - p.y * .5); it.blob.position.set(p.x, .007, p.z); it.blob.scale.set(it.blobR * 2.3 * (2 - k), it.blobR * 2.3 * (2 - k), 1); it.blob.material.opacity = .5 * k; it.blob.visible = it.group.visible; }
@@ -2180,8 +2317,38 @@ function syncRing() {
   ringMesh.position.set(t.x, t.y, t.z); ringMesh.quaternion.set(q.x, q.y, q.z, q.w); ringMesh.rotateX(Math.PI / 2);
   if (Math.random() < .2) puff(t.x, t.y + .05, t.z, '#fff3a0', 1, .3, .4); // 반짝
 }
+// 8판: 짐자전거 넘어짐과 리어카 손잡이 솟음(그림만), 굴러가는 막걸리 말통
+function tickRig() { // 시뮬레이션 시각을 따라가서 슬로모션·느린 컴퓨터에서도 물리와 맞아요
+  if (!sim) return;
+  const now = sim.t;
+  for (const it of items) {
+    if (it.fallT != null) { const k = Math.min(1, (now - it.fallT) / .45); it.inner.rotation.x = -1.45 * k * k; }
+    const cart = it.flingT != null && it.asset.parts?.cart;
+    if (cart) { const s = now - it.flingT, up = s < .12 ? s / .12 : s < .7 ? 1 : Math.exp(-3 * (s - .7)) * Math.cos(7 * (s - .7)); cart.rotation.x -= .62 * Math.max(0, up); } // 솟은 채 잠깐 버티다 출렁이며 내려와요
+  }
+}
+const jugMeshes = [];
+function makeJugMesh() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(.26, .34, .2), new THREE.MeshStandardMaterial({ color: '#f4f1e8', roughness: .55 }));
+  const band = new THREE.Mesh(new THREE.BoxGeometry(.265, .08, .205), new THREE.MeshStandardMaterial({ color: '#c2352b', roughness: .6 }));
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, .05, 10), new THREE.MeshStandardMaterial({ color: '#2f6b4f', roughness: .5 }));
+  const grip = new THREE.Mesh(new THREE.TorusGeometry(.06, .015, 6, 12, Math.PI), body.material);
+  band.position.y = .02; cap.position.set(.07, .195, 0); grip.position.set(-.05, .17, 0);
+  for (const m of [body, band, cap, grip]) { m.castShadow = true; g.add(m); }
+  scene.add(g); return g;
+}
+function syncJugs() {
+  const js = sim?.jugs || [];
+  for (let i = 0; i < js.length; i++) {
+    const m = jugMeshes[i] || (jugMeshes[i] = makeJugMesh());
+    const t = js[i].body.translation(), v = js[i].body.linvel();
+    m.visible = true; m.position.set(t.x, t.y, t.z);
+    m.rotation.z = Math.max(-.5, Math.min(.5, -v.x * .12)); // 굴러가며 앞으로 기울어요
+  }
+}
 function syncBodies() {
-  syncRing();
+  syncRing(); syncJugs();
   for (const e of sim.ents) {
     const it = items[e.id];
     if (e.body) {

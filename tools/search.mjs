@@ -8,7 +8,8 @@ const gen = new Function('return (' + process.argv[3] + ')')();
 let n = 0, ok = 0;
 for (const props of gen) {
   n++;
-  const sim = createSim(stage, [...stage.fixtures.map(f => ({ ...f, fixed: true })), ...props]);
+  const fix = props.fix || {}; // 8판: 후보에 fix를 붙이면 철수 장치를 바꿔요
+  const sim = createSim(stage, [...stage.fixtures.map((f, i) => ({ ...f, ...(fix[i] || {}), fixed: true })), ...props]);
   while (!sim.result) sim.step();
   if (sim.result.ok) { ok++; if (ok <= 12) console.log('OK', sim.result.t.toFixed(1), 'g', sim.maxGauge.toFixed(0), sim.stats().order.join('>'), JSON.stringify(props)); }
   sim.dispose();

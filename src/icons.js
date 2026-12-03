@@ -75,3 +75,34 @@ export const ICONS = {
     <path d="M26 28 L38 28 M24 42 L40 42" stroke="#fff6df" stroke-width="5"/>
     <rect x="14" y="52" width="36" height="6" rx="2" fill="#5a5a66" ${S}/>`, '만드는 중'),
 };
+
+// ── 화면 단추용 작은 아이콘 (24칸, 글자색을 따라가요) ──
+const ui = (d, label) => `<svg class="ui-i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+export const UI = {
+  gear: ui('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/><circle cx="12" cy="12" r="6.4"/>'),
+  map: ui('<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M9 4v13.5M15 6.5V20"/>'),
+  hand: ui('<path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11M11 10V4.5a1.5 1.5 0 0 1 3 0V11M14 10.5V6a1.5 1.5 0 0 1 3 0v7.5c0 4-2.5 6.5-6 6.5-2.6 0-4.2-1.4-5.4-3.6L3.8 13a1.4 1.4 0 0 1 2.3-1.5L8 14"/>'),
+  rotL: ui('<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 3.5v5h5"/>'),
+  rotR: ui('<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3.5v5h-5"/>'),
+  sound: ui('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+  mute: ui('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'),
+  phone: ui('<rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 17.5h2"/>'),
+  close: ui('<path d="M6 6l12 12M18 6 6 18"/>'),
+  help: ui('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.6 2.6 0 1 1 3.4 2.5c-.7.3-1 .8-1 1.5v.7"/><path d="M12 17.2v.1"/>'),
+};
+
+// ── 할매 잠 게이지 얼굴 5단계 (쿨쿨 → 뒤척 → 움찔 → 부글부글 → 깼다) ──
+const face = (eyes, mouth, extra = '', skin = '#f6d3b5') => `<svg class="gface" viewBox="0 0 64 64" aria-hidden="true">
+  <circle cx="20" cy="16" r="9" fill="#d9d9de" stroke="${O}" stroke-width="2.6"/><circle cx="44" cy="16" r="9" fill="#d9d9de" stroke="${O}" stroke-width="2.6"/><circle cx="32" cy="11" r="9" fill="#d9d9de" stroke="${O}" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="21" fill="${skin}" stroke="${O}" stroke-width="3"/>
+  <path d="M13 28 Q16 14 32 16 Q48 14 51 28 Q46 22 32 23 Q18 22 13 28Z" fill="#d9d9de" stroke="${O}" stroke-width="2.6" stroke-linejoin="round"/>
+  <circle cx="18" cy="42" r="4" fill="#ff9aa8" opacity=".6"/><circle cx="46" cy="42" r="4" fill="#ff9aa8" opacity=".6"/>
+  ${eyes}${mouth}${extra}</svg>`;
+const E = 'stroke="#3a2412" stroke-width="3" stroke-linecap="round" fill="none"';
+export const FACES_SVG = {
+  calm: face(`<path d="M20 35 Q24 39 28 35M36 35 Q40 39 44 35" ${E}/>`, `<ellipse cx="32" cy="47" rx="3" ry="2.4" fill="#3a2412"/>`, `<text x="50" y="12" font-size="12" font-family="Jua,sans-serif" fill="#7cc8ff" stroke="#3a2412" stroke-width=".8">z</text>`),
+  stir: face(`<path d="M20 36 Q24 38 28 36M36 34 L44 35" ${E}/>`, `<path d="M28 48 Q32 46 36 48" ${E}/>`, `<path d="M52 26 q3 4 0 7 q-3-3 0-7z" fill="#7cc8ff" stroke="#3a2412" stroke-width="1.5"/>`),
+  warn: face(`<path d="M19 33 L28 35M45 33 L36 35" ${E}/><circle cx="24" cy="38" r="2.2" fill="#3a2412"/><circle cx="40" cy="38" r="2.2" fill="#3a2412"/>`, `<path d="M27 49 L37 49" ${E}/>`, `<path d="M52 24 q4 5 0 9 q-4-4 0-9z" fill="#7cc8ff" stroke="#3a2412" stroke-width="1.5"/><path d="M11 26 q3 4 0 7 q-3-3 0-7z" fill="#7cc8ff" stroke="#3a2412" stroke-width="1.5"/>`),
+  hot: face(`<path d="M18 31 L28 35M46 31 L36 35" ${E}/><circle cx="24" cy="39" r="2.4" fill="#3a2412"/><circle cx="40" cy="39" r="2.4" fill="#3a2412"/>`, `<path d="M26 50 Q32 45 38 50" ${E}/>`, `<g stroke="#e23b3b" stroke-width="3" stroke-linecap="round" fill="none"><path d="M46 8 q0 5 5 5M56 8 q0 5-5 5M46 18 q0-5 5-5M56 18 q0-5-5-5"/></g>`, '#ffb79a'),
+  wake: face(`<circle cx="24" cy="36" r="5" fill="#fff" stroke="#3a2412" stroke-width="2.6"/><circle cx="40" cy="36" r="5" fill="#fff" stroke="#3a2412" stroke-width="2.6"/><circle cx="24" cy="36" r="2" fill="#3a2412"/><circle cx="40" cy="36" r="2" fill="#3a2412"/>`, `<ellipse cx="32" cy="49" rx="5" ry="4.5" fill="#7a2a20" stroke="#3a2412" stroke-width="2.4"/>`, `<path d="M8 10 L14 16M56 10 L50 16M32 0 L32 6" stroke="#ffd23f" stroke-width="3.4" stroke-linecap="round"/>`, '#ffc2a0'),
+};

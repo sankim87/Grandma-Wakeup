@@ -51,7 +51,7 @@ export function createSim(stage, placements) {
   const events = [];
   const S = {
     t: 0, gauge: 0, maxGauge: 0, lastNoise: -99, awake: false, broken: false, popped: false,
-    rattles: 0, wrong: 0, ring: null, chain: [], result: null, events, ents, world, stage, whistled: false, doused: false, buildings: [],
+    rattles: 0, wrong: 0, ring: null, jugs: [], caught: null, chain: [], result: null, events, ents, world, stage, whistled: false, doused: false, buildings: [],
   };
   const emit = e => events.push({ t: S.t, ...e });
   const EV = RAPIER.ActiveEvents.COLLISION_EVENTS;
@@ -136,7 +136,7 @@ export function createSim(stage, placements) {
   // 소품
   placements.forEach((p, i) => {
     const def = PROPS[p.type];
-    const e = { id: i, kind: 'prop', type: p.type, p, def, covered: 0, cooldown: 0, active: false, tag: p.tag, fixedProp: !!p.fixed,
+    const e = { id: i, kind: 'prop', type: p.type, p, def, covered: 0, cooldown: 0, active: false, tag: p.tag, fixedProp: !!p.fixed, rig: !!p.rig,
       throwPower: def.throwable ? (p.throwPower | 0) : 0, throwAt: +p.throwAt || 0 };
     const q = quatOf(p.rot);
     switch (p.type) {
@@ -222,6 +222,22 @@ export function createSim(stage, placements) {
         collider(RAPIER.ColliderDesc.cuboid(.25, .27, .21).setTranslation(.38, .27, .04), b, e);
         break;
       }
+      case 'bike': { // 짐자전거: 길이는 소품 기준 x축이에요. 쓰러지면 몸체를 끄고 말통 2개를 내보내요
+        e.fixedBody = fixed(e, p.x, 0, p.z, p.rot);
+        collider(RAPIER.ColliderDesc.cuboid(.9, .42, .16).setTranslation(-.05, .5, 0), e.fixedBody, e);
+        break;
+      }
+      case 'cart': { // 리어카: 기준점은 바퀴 축이에요. 짐칸만 부딪히고, 손잡이 끝은 바닥에 닿아 있어요
+        const b = fixed(e, p.x, 0, p.z, p.rot);
+        collider(RAPIER.ColliderDesc.cuboid(.5, .3, .6).setTranslation(0, .4, 0), b, { ...e, bed: true, parent: e });
+        const [tx, tz] = toWorld(p, 0, TUNE.cartHandle); e.tip = { x: tx, z: tz };
+        break;
+      }
+      case 'gate': { // 철대문: 문짝은 소품 기준 x축으로 펼쳐져요
+        const b = fixed(e, p.x, 0, p.z, p.rot);
+        collider(RAPIER.ColliderDesc.cuboid(.95, .8, .08).setTranslation(0, .8, 0), b, e);
+        break;
+      }
       case 'cooker': {
         e.body = dynamic(e, p.x, 0 + (p.y || 0), p.z, p.rot, .5, FREE.cooker);
         collider(RAPIER.ColliderDesc.cuboid(.2, .2, .17).setTranslation(0, .2, 0).setMass(3), e.body, e);
@@ -236,6 +252,7 @@ export function createSim(stage, placements) {
       if (e.body && !e.broken) out.push(e);
       if (e.pants && !e.pants.pinned && !e.pants.stuck) out.push(e.pants);
     }
+    for (const j of S.jugs) out.push(j);
     return out;
   };
 
@@ -307,6 +324,38 @@ export function createSim(stage, placements) {
       noise(e, TUNE.wrongNoise, HALMAE_HEAD.x, HALMAE_HEAD.z, true);
       emit({ kind: 'wrong', id: e.id, x: c.x, z: c.z });
     }
+  }
+  // 8판: 짐자전거가 쓰러지면 막걸리 말통 2개가 앞(소품 +x)과 뒤로 굴러가요.
+  function topple(e) {
+    if (e.toppled || S.result) return;
+    e.toppled = true; activate(e);
+    e.fixedBody.setEnabled(false);
+    noise(e, e.def.noise, e.p.x, e.p.z);
+    const [s, c] = DIRS[e.p.rot], ax = c, az = -s; // 소품 +x 방향
+    for (const [k, sp] of [[1, TUNE.jugFwd], [-1, TUNE.jugBack]]) {
+      const [x, z] = toWorld(e.p, -.55 + k * .2, -.3); // 다라이 반대쪽으로 쓰러지며 떨어져요
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, .2, z).setLinearDamping(.15).setCanSleep(false).lockRotations());
+      const jug = { kind: 'jug', type: 'jug', id: 'j' + S.jugs.length, body, cooldown: 0 };
+      collider(RAPIER.ColliderDesc.cuboid(.13, .18, .1).setMass(TUNE.jugMass), body, jug, 'plastic');
+      body.setLinvel({ x: ax * k * sp, y: .6, z: az * k * sp }, true);
+      S.jugs.push(jug);
+    }
+    emit({ kind: 'topple', id: e.id });
+  }
+  // 리어카: 짐칸 뒤를 맞으면 손잡이 끝 근처의 물건을 앞으로 던져요.
+  function fling(cart) {
+    if (cart.flung || S.result) return;
+    cart.flung = true; activate(cart);
+    noise(cart, cart.def.noise, cart.p.x, cart.p.z);
+    const [dx, dz] = DIRS[cart.p.rot];
+    for (const m of movers()) {
+      if (m.kind !== 'prop') continue;
+      const c = m.body.translation();
+      if (len2(c.x - cart.tip.x, c.z - cart.tip.z) > TUNE.flingReach || c.y > .7) continue;
+      m.body.setLinvel({ x: dx * TUNE.flingFwd, y: TUNE.flingUp, z: dz * TUNE.flingFwd }, true);
+      m.airborne = true; activate(m);
+    }
+    emit({ kind: 'fling', id: cart.id });
   }
   function breakJar(e) {
     if (e.broken) return;
@@ -423,6 +472,14 @@ export function createSim(stage, placements) {
         if (speed >= TUNE.impactMin * .5 && !e.parent.opened) { const c = center(e.parent); noise(e.parent, e.def.noise, c.x, c.z); emit({ kind: 'rice', id: e.parent.id }); openBox(e.parent); }
         continue;
       }
+      if (e.bed) { // 리어카 짐칸: 무거운 말통이나 세게 날아온 물건
+        if (o && o.body && (o.kind === 'jug' || o.kind === 'prop') && (o.body.mass() >= TUNE.jugMass - 1e-6 || speed >= TUNE.pumpHard)) fling(e.parent);
+        continue;
+      }
+      if (e.type === 'gate') {
+        if (o && o.body && speed >= TUNE.impactMin && e.cooldown <= 0) { e.cooldown = 1; activate(e); noise(e, e.def.noise, e.p.x, e.p.z); emit({ kind: 'bang', id: e.id, speed: +speed.toFixed(2) }); }
+        continue;
+      }
       if (e.handle && o && o.body && o.kind === 'prop') { // 펌프 손잡이 끝
         if (o.body.mass() >= TUNE.pumpMass - 1e-6 || speed >= TUNE.pumpHard) pumpStart(e.parent, o);
         continue;
@@ -443,6 +500,7 @@ export function createSim(stage, placements) {
       switch (e.type) {
         case 'fan': if (e.mode === 'bump') turnOnFan(e); break;
         case 'speaker': broadcast(e); break;
+        case 'bike': if (o && o.body) topple(e); break;
         case 'gomusin': if (o && o.kind !== 'ground' && o.kind !== 'stone') hop(e); break;
         case 'darai':
           if (e.cooldown <= 0) { e.cooldown = .5; activate(e); const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'thud', id: e.id }); }
@@ -452,11 +510,12 @@ export function createSim(stage, placements) {
         case 'dosirak':
           if (speed >= TUNE.clangMin && e.cooldown <= 0) { e.cooldown = .4; activate(e); const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'clang', id: e.id }); }
           break;
-        case 'bowl':
-          if (speed >= TUNE.shatterMin && !e.broken) {
+        case 'bowl': // 호족반 상판에 맞으면 튕겨 나가요. 돌(댓돌)에 떨어지면 약하게도 깨져요. 8판의 이 빠진 놋주발은 어디에 떨어져도 깨져요
+          if (!e.broken && o?.type !== 'hojokban' && (speed >= TUNE.shatterMin || ((o?.kind === 'stone' || (stage.goal === 'sabotage' && e.tag === 'goal')) && speed >= 2.5))) {
             e.broken = true; activate(e); const c = center(e);
             noise(e, e.def.noise, c.x, c.z); emit({ kind: 'shatter', id: e.id, x: c.x, z: c.z });
             e.body.setEnabled(false);
+            if (stage.goal === 'sabotage' && e.tag === 'goal') finish(false, 'shattered');
           }
           break;
         case 'halmae':
@@ -576,6 +635,20 @@ export function createSim(stage, placements) {
       noise(e, TUNE.whistleNoise, e.p.x, e.p.z, true);
     }
 
+    // 8판: 놋주발이 소쿠리 위로 떨어지면 소쿠리가 받아요(깨지기 전에)
+    if (stage.goal === 'sabotage' && stage.basket && !S.caught) {
+      const g = ents.find(e => e.tag === 'goal' && e.type === 'bowl');
+      if (g && !g.broken) {
+        const c = g.body.translation(), v = g.body.linvel(), b = stage.basket;
+        if (len2(c.x - b.x, c.z - b.z) < b.r && c.y < .5 && v.y < 0) {
+          S.caught = t;
+          g.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+          g.body.setTranslation({ x: c.x, y: .12, z: c.z }, true);
+          noise(g, 3, c.x, c.z);
+          emit({ kind: 'catch', id: g.id, x: c.x, z: c.z });
+        }
+      }
+    }
     for (const m of all) prevVel.set(m, m.body.linvel());
     world.step(queue);
     S.t = +(t + DT).toFixed(6);
@@ -677,6 +750,10 @@ export function createSim(stage, placements) {
         }
         break;
       }
+      case 'sabotage': { // 놋주발이 소쿠리에 들어가고 0.5초 지나면 성공
+        if (S.caught != null && t >= S.caught + .5) finish(true, 'goal');
+        break;
+      }
       case 'defuse': { // 주전자: 불을 끄면 1초 뒤 성공, 덮어서 버티면 다 울린 뒤 성공
         if (S.doused && !S.whistled) { S.dousedAt ??= t; if (t >= S.dousedAt + 1) finish(true, 'goal'); }
         else if (S.whistled && t >= stage.boilAt + TUNE.whistleTime) finish(true, 'goal');
@@ -695,6 +772,7 @@ export function createSim(stage, placements) {
     order: [...S.chain],
     whistled: S.whistled,
     wrong: S.wrong,
+    rigAll: ents.some(e => e.rig) && ents.filter(e => e.rig).every(e => e.active),
   });
   S.dispose = () => { queue.free(); world.free(); };
   return S;
@@ -711,6 +789,7 @@ export function starsFor(stage, result, stats, solvedSignatures) {
       (s3.kind === 'noRattle' && stats.rattles === 0) ||
       (s3.kind === 'chainTypes' && stats.chainTypes.length >= s3.count) ||
       (s3.kind === 'noWhistle' && !stats.whistled) ||
-      (s3.kind === 'noWrong' && !stats.wrong)) stars.push(3);
+      (s3.kind === 'noWrong' && !stats.wrong) ||
+      (s3.kind === 'rigAll' && stats.rigAll)) stars.push(3);
   return { stars, signature };
 }

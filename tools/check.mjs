@@ -9,7 +9,7 @@ let failed = 0;
 for (const stage of STAGES) {
   if (only && stage.id !== only) continue;
   for (const sol of SOLUTIONS[stage.id] || []) {
-    const placements = [...stage.fixtures.map(f => ({ ...f, fixed: true })), ...sol.props];
+    const placements = [...stage.fixtures.map((f, i) => ({ ...f, ...(sol.fix?.[i] || {}), fixed: true })), ...sol.props]; // fix: 8판 철수 장치를 옮기거나 돌린 1수
     const runs = [];
     for (let r = 0; r < 2; r++) {
       const sim = createSim(sol.answer ? { ...stage, answer: sol.answer } : stage, placements);
