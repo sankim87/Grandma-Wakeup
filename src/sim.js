@@ -51,9 +51,23 @@ export function createSim(stage, placements) {
   const events = [];
   const S = {
     t: 0, gauge: 0, maxGauge: 0, lastNoise: -99, awake: false, broken: false, popped: false,
-    rattles: 0, wrong: 0, ring: null, jugs: [], caught: null, chain: [], result: null, events, ents, world, stage, whistled: false, doused: false, buildings: [],
+    rattles: 0, wrong: 0, ring: null, jugs: [], caught: null, melody: { idx: 0, last: -99, best: 0 }, lullUntil: -1, chain: [], result: null, events, ents, world, stage, whistled: false, doused: false, buildings: [],
   };
   const emit = e => events.push({ t: S.t, ...e });
+  if (stage.startGauge) { S.gauge = S.maxGauge = stage.startGauge; S.lastNoise = 0; }
+  // 9판 악보: 깡 → 따르릉 → 쨍 → 노래. 틀린 음이 끼거나 너무 오래 쉬면 처음부터예요.
+  const MELODY = stage.melody || null;
+  function note(kind) {
+    if (!MELODY || S.result || (!MELODY.includes(kind) && kind !== 'static')) return; // 지지직은 틀린 음이에요
+    const m = S.melody;
+    if (m.idx > 0 && S.t - m.last > TUNE.melodyGap) m.idx = 0;
+    if (MELODY[m.idx] === kind) { m.idx++; m.last = S.t; }
+    else if (m.idx > 0 && MELODY[m.idx - 1] === kind) { m.last = S.t; return; } // 같은 음이 겹치면 봐줘요
+    else { m.idx = MELODY[0] === kind ? 1 : 0; m.last = S.t; emit({ kind: 'note-reset', note: kind }); }
+    m.best = Math.max(m.best, m.idx);
+    emit({ kind: 'note', note: kind, idx: m.idx });
+    if (m.idx === MELODY.length) { S.melodyDone = S.t; emit({ kind: 'melody' }); }
+  }
   const EV = RAPIER.ActiveEvents.COLLISION_EVENTS;
 
   // 재질을 주면 마찰·반발을 재질 표에서 가져와요. 마찰은 두 면 중 더 미끄러운 쪽을 따라요(Min).
@@ -233,6 +247,12 @@ export function createSim(stage, placements) {
         const [tx, tz] = toWorld(p, 0, TUNE.cartHandle); e.tip = { x: tx, z: tz };
         break;
       }
+      case 'tv': { // 브라운관 TV: 부딪히면 켜져요
+        const b = fixed(e, p.x, 0, p.z, p.rot);
+        collider(RAPIER.ColliderDesc.cuboid(.35, .3, .27).setTranslation(0, .45, 0), b, e);
+        e.channel = p.opt === 'static' ? 'static' : 'trot';
+        break;
+      }
       case 'gate': { // 철대문: 문짝은 소품 기준 x축으로 펼쳐져요
         const b = fixed(e, p.x, 0, p.z, p.rot);
         collider(RAPIER.ColliderDesc.cuboid(.95, .8, .08).setTranslation(0, .8, 0), b, e);
@@ -326,8 +346,22 @@ export function createSim(stage, placements) {
     }
   }
   // 8판: 짐자전거가 쓰러지면 막걸리 말통 2개가 앞(소품 +x)과 뒤로 굴러가요.
+  function ringBell(e) {
+    if (e.toppled || e.cooldown > 0 || S.result) return;
+    e.cooldown = .8; activate(e);
+    noise(e, TUNE.bellNoise, e.p.x, e.p.z);
+    emit({ kind: 'bell', id: e.id }); note('bell');
+  }
+  function tvOn(e) {
+    if (e.on || S.result) return;
+    e.on = true; activate(e);
+    if (e.channel === 'trot') { S.lullUntil = S.t + TUNE.lullTime; noise(e, 2, e.p.x, e.p.z); note('song'); }
+    else { noise(e, TUNE.tvStatic, e.p.x, e.p.z); note('static'); }
+    emit({ kind: 'tv', id: e.id, channel: e.channel });
+  }
   function topple(e) {
     if (e.toppled || S.result) return;
+    if (e.cooldown <= 0) { emit({ kind: 'bell', id: e.id }); note('bell'); } // 쓰러지면서도 벨이 울려요
     e.toppled = true; activate(e);
     e.fixedBody.setEnabled(false);
     noise(e, e.def.noise, e.p.x, e.p.z);
@@ -500,7 +534,8 @@ export function createSim(stage, placements) {
       switch (e.type) {
         case 'fan': if (e.mode === 'bump') turnOnFan(e); break;
         case 'speaker': broadcast(e); break;
-        case 'bike': if (o && o.body) topple(e); break;
+        case 'bike': if (o && o.body) { if (o.body.mass() > TUNE.bikeTopple) topple(e); else ringBell(e); } break;
+        case 'tv': if (o && o.body) tvOn(e); break;
         case 'gomusin': if (o && o.kind !== 'ground' && o.kind !== 'stone') hop(e); break;
         case 'darai':
           if (e.cooldown <= 0) { e.cooldown = .5; activate(e); const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'thud', id: e.id }); }
@@ -508,12 +543,12 @@ export function createSim(stage, placements) {
         case 'jangdok': if (speed >= TUNE.jangdokBreak) breakJar(e); else rattle(e); break;
         case 'najeon': if (!e.opened) { const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'lid', id: e.id }); openBox(e); } break;
         case 'dosirak':
-          if (speed >= TUNE.clangMin && e.cooldown <= 0) { e.cooldown = .4; activate(e); const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'clang', id: e.id }); }
+          if (speed >= TUNE.clangMin && e.cooldown <= 0) { e.cooldown = .4; activate(e); const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'clang', id: e.id }); note('clang'); }
           break;
         case 'bowl': // 호족반 상판에 맞으면 튕겨 나가요. 돌(댓돌)에 떨어지면 약하게도 깨져요. 8판의 이 빠진 놋주발은 어디에 떨어져도 깨져요
-          if (!e.broken && o?.type !== 'hojokban' && (speed >= TUNE.shatterMin || ((o?.kind === 'stone' || (stage.goal === 'sabotage' && e.tag === 'goal')) && speed >= 2.5))) {
+          if (!e.broken && o?.type !== 'hojokban' && (speed >= TUNE.shatterMin || ((o?.kind === 'stone' || o?.kind === 'wall' || o?.type === 'wall' || (stage.goal === 'sabotage' && e.tag === 'goal')) && speed >= 2.5))) {
             e.broken = true; activate(e); const c = center(e);
-            noise(e, e.def.noise, c.x, c.z); emit({ kind: 'shatter', id: e.id, x: c.x, z: c.z });
+            noise(e, e.def.noise, c.x, c.z); emit({ kind: 'shatter', id: e.id, x: c.x, z: c.z }); note('ting');
             e.body.setEnabled(false);
             if (stage.goal === 'sabotage' && e.tag === 'goal') finish(false, 'shattered');
           }
@@ -697,6 +732,8 @@ export function createSim(stage, placements) {
     for (const e of ents) if (e.cooldown > 0) e.cooldown -= DT;
     if (halmae.cooldown > 0) halmae.cooldown -= DT;
     if (S.t - S.lastNoise > TUNE.quietDelay) S.gauge = Math.max(0, S.gauge - TUNE.decay * DT);
+    if (S.t < S.lullUntil) S.gauge = Math.max(0, S.gauge - TUNE.lullRate * DT); // 트로트 자장가
+    if (S.melodyDone != null) S.gauge = Math.max(0, S.gauge - 25 * DT); // 악보를 다 채우면 할매가 스르르
 
     // 판정
     if (S.gauge >= 99.95 && !S.awake) {
@@ -750,6 +787,10 @@ export function createSim(stage, placements) {
         }
         break;
       }
+      case 'melody': { // 악보 4칸을 다 채우고 1.5초 동안 할매가 안 깨면 성공
+        if (S.melodyDone != null && t >= S.melodyDone + 1.5) finish(true, 'goal');
+        break;
+      }
       case 'sabotage': { // 놋주발이 소쿠리에 들어가고 0.5초 지나면 성공
         if (S.caught != null && t >= S.caught + .5) finish(true, 'goal');
         break;
@@ -772,6 +813,8 @@ export function createSim(stage, placements) {
     order: [...S.chain],
     whistled: S.whistled,
     wrong: S.wrong,
+    melodyBest: S.melody.best,
+    hands: ents.filter(e => e.throwPower > 0).length,
     rigAll: ents.some(e => e.rig) && ents.filter(e => e.rig).every(e => e.active),
   });
   S.dispose = () => { queue.free(); world.free(); };
@@ -790,6 +833,7 @@ export function starsFor(stage, result, stats, solvedSignatures) {
       (s3.kind === 'chainTypes' && stats.chainTypes.length >= s3.count) ||
       (s3.kind === 'noWhistle' && !stats.whistled) ||
       (s3.kind === 'noWrong' && !stats.wrong) ||
-      (s3.kind === 'rigAll' && stats.rigAll)) stars.push(3);
+      (s3.kind === 'rigAll' && stats.rigAll) ||
+      (s3.kind === 'hands' && stats.hands <= s3.max)) stars.push(3);
   return { stars, signature };
 }

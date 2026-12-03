@@ -34,7 +34,7 @@
     </div>
     <button id="start" class="start-btn">낮잠 지키러 가기 ▶</button>
   </div>
-  <div class="intro-foot"><button id="title-settings" class="ghost small with-i">설정</button><button id="title-mute" class="ghost small icon-only" aria-pressed="false" aria-label="소리 켜고 끄기"></button><span>v0.11</span></div>
+  <div class="intro-foot"><button id="title-settings" class="ghost small with-i">설정</button><button id="title-mute" class="ghost small icon-only" aria-pressed="false" aria-label="소리 켜고 끄기"></button><span>v0.12</span></div>
 </div>
 
 <!-- 스테이지 고르기 -->
@@ -51,8 +51,8 @@
 <!-- 게임 화면 HUD -->
 <div id="hud" class="hidden">
   <div class="top">
-    <div class="brief">
-      <div class="brief-head"><button id="menu" class="icon icon-btn" aria-label="낮잠 지도로" title="낮잠 지도로"></button><b id="stage-name"></b><button id="hud-settings" class="icon icon-btn" aria-label="설정 (Esc)" title="설정 (Esc)"></button></div>
+    <div class="brief collapsed" id="brief">
+      <div class="brief-head"><button id="menu" class="icon icon-btn" aria-label="낮잠 지도로" title="낮잠 지도로"></button><b id="stage-name"></b><button id="brief-toggle" class="icon icon-btn" aria-expanded="false" aria-label="안내 펼치기" title="안내 펼치기·접기"></button><button id="hud-settings" class="icon icon-btn" aria-label="설정 (Esc)" title="설정 (Esc)"></button></div>
       <p id="stage-brief"></p>
       <p id="stage-learn" class="learn"></p>
       <button id="hint-btn" class="link">힌트 보기</button>
@@ -71,7 +71,8 @@
     <button id="fan-power" class="hidden wind" aria-label="바람 세기 바꾸기"></button>
     <button id="throw-power" class="hidden throw" aria-pressed="false"></button>
     <button id="throw-time" class="hidden throw"></button>
-    <button id="sel-remove" aria-label="치우기">치우기</button>
+    <button id="sel-info-btn" aria-label="이 소품 설명" title="설명"></button>
+    <button id="sel-remove" aria-label="치우기" title="치우기 (Delete)"></button>
     <p id="sel-info"></p>
   </div>
   <div class="bottom">
@@ -97,6 +98,8 @@
   <div id="combo" class="combo" aria-hidden="true"></div>
   <div id="slowmo" class="slowmo" aria-hidden="true">두근두근… 느리게</div>
   <div id="clap" class="clap" aria-hidden="true"><b>딸깍!</b><small>시작</small></div>
+  <div id="score" class="score hidden" aria-label="할배 자장가 악보"></div>
+  <div id="tension" class="tension" aria-hidden="true"><i></i><i></i><b>숨죽이고…</b></div>
   <div id="nearmiss" class="nearmiss" aria-hidden="true"><b>아슬아슬!</b><small>휴… 안 깼어요</small></div>
   <div id="banner" class="banner" aria-live="polite"></div>
   <div id="toast" class="toast"></div>
