@@ -51,7 +51,7 @@ export function createSim(stage, placements) {
   const events = [];
   const S = {
     t: 0, gauge: 0, maxGauge: 0, lastNoise: -99, awake: false, broken: false, popped: false,
-    rattles: 0, wrong: 0, ring: null, jugs: [], caught: null, melody: { idx: 0, last: -99, best: 0 }, lullUntil: -1, chain: [], result: null, events, ents, world, stage, whistled: false, doused: false, buildings: [],
+    rattles: 0, wrong: 0, ring: null, jugs: [], caught: null, melody: { idx: 0, last: -99, best: 0 }, lullUntil: -1, wacky: new Set(), hums: [], harmony: null, mosq: null, chain: [], result: null, events, ents, world, stage, whistled: false, doused: false, buildings: [],
   };
   const emit = e => events.push({ t: S.t, ...e });
   if (stage.startGauge) { S.gauge = S.maxGauge = stage.startGauge; S.lastNoise = 0; }
@@ -200,6 +200,16 @@ export function createSim(stage, placements) {
       case 'jangdok': {
         const b = fixed(e, p.x, 0, p.z, p.rot);
         collider(RAPIER.ColliderDesc.cuboid(.79, .42, .59).setTranslation(.04, .42, .01), b, e);
+        e.empty = p.opt === 'empty';
+        break;
+      }
+      case 'dog': { // 누렁이와 개집: 개집은 뒤, 누렁이는 앞(소품 +z)에 앉아 있어요
+        const b = fixed(e, p.x, 0, p.z, p.rot);
+        collider(RAPIER.ColliderDesc.cuboid(.45, .45, .36).setTranslation(-.26, .45, -.07), b, e);
+        collider(RAPIER.ColliderDesc.cuboid(.14, .3, .2).setTranslation(.33, .3, .26), b, e);
+        const [fx, fz] = toWorld(p, .33, TUNE.dogFront); e.front = { x: fx, z: fz };
+        const [mx, mz] = toWorld(p, .33, .5); e.mouth = { x: mx, z: mz };
+        e.fetches = 0;
         break;
       }
       case 'dosirak': {
@@ -318,12 +328,106 @@ export function createSim(stage, placements) {
     emit({ kind: 'hop', id: e.id });
   }
   function rattle(e) {
+    if (e.empty) return hum(e);
     if (e.cooldown > 0 || e.broken) return;
     e.cooldown = 1; S.rattles++;
     activate(e);
     noise(e, e.def.noise, e.p.x, e.p.z);
     emit({ kind: 'rattle', id: e.id });
     if (stage.goal === 'find') openBox(e); // 7판에서는 장독 뚜껑이 들썩이면 그릇이 열린 거예요
+  }
+  // 빈 장독: "우웅~" 울림. 할매가 더 깊이 자요. 서로 다른 빈 독 3개가 3초 안에 울리면 화음이에요.
+  function hum(e) {
+    if (e.cooldown > 0 || e.broken || S.result) return;
+    e.cooldown = 1; activate(e);
+    S.gauge = Math.max(0, S.gauge - TUNE.humCalm);
+    S.hums.push({ id: e.id, t: S.t });
+    const ids = new Set(S.hums.filter(h => S.t - h.t <= TUNE.harmonyWindow).map(h => h.id));
+    emit({ kind: 'hum', id: e.id, n: ids.size });
+    if (ids.size >= 3 && S.harmony == null) {
+      S.harmony = S.t; S.wacky.add('harmony');
+      S.gauge = Math.max(0, S.gauge - TUNE.harmonyCalm);
+      emit({ kind: 'harmony', ids: [...ids] });
+    }
+  }
+  // 누렁이: 짖거나, 앞마당에 온 가벼운 물건을 물어서 보는 쪽으로 던져요.
+  function bark(e) {
+    if (e.cooldown > 0 || S.result || e.fetching) return;
+    e.cooldown = 2; activate(e);
+    noise(e, TUNE.barkNoise, e.p.x, e.p.z);
+    emit({ kind: 'bark', id: e.id });
+  }
+  function dogStep(e, all) {
+    if (e.fetching) {
+      if (S.t + 1e-9 < e.fetching.at) return;
+      const m = e.fetching.m; e.fetching = null;
+      if (m.broken) return;
+      const [dx, dz] = DIRS[e.p.rot];
+      m.body.setTranslation({ x: e.mouth.x, y: .5, z: e.mouth.z }, true);
+      m.body.setLinvel({ x: dx * TUNE.dogTossFwd, y: TUNE.dogTossUp, z: dz * TUNE.dogTossFwd }, true);
+      m.airborne = true; m.fetched = (m.fetched || 0) + 1;
+      e.fetches++; e.cooldown = 1; activate(e); activate(m);
+      S.wacky.add('fetch');
+      noise(e, 3, e.p.x, e.p.z);
+      emit({ kind: 'fetch', id: e.id, target: m.id });
+      return;
+    }
+    if (e.cooldown > 0 || e.fetches >= TUNE.dogFetchMax) return;
+    for (const m of all) {
+      if (m.kind !== 'prop' || !m.body || m.broken || !(m.active || m.thrown) || m.body.mass() > TUNE.dogMass) continue;
+      const c = m.body.translation(), v = m.body.linvel();
+      if (c.y > .45 || len2(c.x - e.front.x, c.z - e.front.z) > TUNE.dogReach || Math.hypot(v.x, v.y, v.z) > 1.5) continue;
+      e.fetching = { m, at: S.t + TUNE.dogDelay };
+      emit({ kind: 'sniff', id: e.id, target: m.id });
+      return;
+    }
+  }
+  // 모기: 정해진 시각에 날아와 할매 귀 옆에서 앵앵거려요. 바람·김·폭발을 맞으면 날아가요.
+  function shoo(dx, dz, up, by) {
+    const q = S.mosq;
+    if (!q || (q.state !== 'fly' && q.state !== 'buzz')) return;
+    const h = Math.hypot(dx, dz) || 1;
+    q.state = 'blown'; q.vx = dx / h * 3.2; q.vz = dz / h * 3.2; q.vy = up; q.until = S.t + 1.2;
+    S.wacky.add('shoo');
+    emit({ kind: 'shoo', by, x: q.x, y: q.y, z: q.z });
+  }
+  function mosqStep() {
+    const M = stage.mosquito;
+    if (!M) return;
+    const t = S.t;
+    if (!S.mosq) {
+      if (t + 1e-9 < M.at) return;
+      S.mosq = { state: 'fly', x: M.from[0], y: 1.1, z: M.from[1], next: 0, buzz: 0 };
+      emit({ kind: 'mosquito', x: M.from[0], z: M.from[1] });
+    }
+    const q = S.mosq;
+    if (q.state === 'fly') {
+      const tx = HALMAE_HEAD.x - .1, ty = HALMAE_HEAD.y + .42, tz = HALMAE_HEAD.z + .38;
+      const dx = tx - q.x, dy = ty - q.y, dz = tz - q.z, d = Math.hypot(dx, dy, dz), s = TUNE.mosqSpeed * DT;
+      if (d <= s) { q.x = tx; q.y = ty; q.z = tz; q.state = 'buzz'; q.since = t; q.next = t; emit({ kind: 'buzz' }); }
+      else { q.x += dx / d * s; q.y += dy / d * s; q.z += dz / d * s; }
+    } else if (q.state === 'buzz') {
+      if (S.halmae.covered) { q.state = 'gone'; emit({ kind: 'mosq-leave', why: 'covered' }); return; }
+      if (t + 1e-9 >= q.next) { q.next = +(t + TUNE.mosqGap).toFixed(6); noise({ type: 'mosquito' }, TUNE.mosqNoise, HALMAE_HEAD.x, HALMAE_HEAD.z, true); }
+      if (t - q.since >= TUNE.mosqTime) {
+        q.state = 'gone';
+        S.gauge = Math.min(100, S.gauge + TUNE.mosqBite); S.maxGauge = Math.max(S.maxGauge, S.gauge); S.lastNoise = t;
+        emit({ kind: 'mosq-leave', why: 'bite' });
+      }
+    } else if (q.state === 'blown') {
+      q.x += q.vx * DT; q.y += q.vy * DT; q.z += q.vz * DT;
+      if (t >= q.until) { q.state = 'gone'; emit({ kind: 'mosq-leave', why: 'blown' }); }
+    }
+    if (q.state !== 'fly' && q.state !== 'buzz') return;
+    // 바람에 날아가요
+    for (const f of ents) {
+      if (f.type !== 'fan' || !f.on) continue;
+      const fc = f.body.translation(), [dx, dz] = f.dir;
+      const ox = fc.x + dx * .1, oz = fc.z + dz * .1, rx = q.x - ox, rz = q.z - oz, d = len2(rx, rz);
+      if (d > f.wind.range || d < .05 || (rx * dx + rz * dz) / d < TUNE.windCos || blocked(ox, oz, q.x, q.z, q.y)) continue;
+      return shoo(dx, dz, .6, 'fan');
+    }
+    for (const e of ents) if (e.type === 'cooker' && e.steaming) { const c = center(e); if (len2(q.x - c.x, q.z - c.z) < TUNE.steamRadius + .4) return shoo(0, 0, 3, 'steam'); }
   }
   // 7판: 그릇이 열려요. 정답 그릇이면 가락지가 튀어나오고, 아니면 할매가 크게 뒤척여요.
   function openBox(e) {
@@ -355,7 +459,7 @@ export function createSim(stage, placements) {
   function tvOn(e) {
     if (e.on || S.result) return;
     e.on = true; activate(e);
-    if (e.channel === 'trot') { S.lullUntil = S.t + TUNE.lullTime; noise(e, 2, e.p.x, e.p.z); note('song'); }
+    if (e.channel === 'trot') { S.lullUntil = S.t + TUNE.lullTime; if (stage.goal !== 'melody') S.wacky.add('lullaby'); noise(e, 2, e.p.x, e.p.z); note('song'); }
     else { noise(e, TUNE.tvStatic, e.p.x, e.p.z); note('static'); }
     emit({ kind: 'tv', id: e.id, channel: e.channel });
   }
@@ -415,6 +519,7 @@ export function createSim(stage, placements) {
       if (e.type === 'gomusin') hop(e);
       else if (e.type === 'jangdok') rattle(e);
       else if (e.type === 'fan' && e.mode === 'bump') turnOnFan(e);
+      else if (e.type === 'dog') bark(e);
     }
   }
   function release(pants, dx, dz, up) {
@@ -461,7 +566,9 @@ export function createSim(stage, placements) {
       if (o.pants && o.pants.pinned && d < TUNE.blastRadius) release(o.pants, (c.x - cx) / (d || 1) * 2, (c.z - cz) / (d || 1) * 2, 2);
       if (o.type === 'jangdok' && d < TUNE.blastRadius + .6) rattle(o);
       if (o.type === 'fan' && o.mode === 'bump' && d < TUNE.blastRadius) turnOnFan(o);
+      if (o.type === 'dog' && d < TUNE.blastRadius) bark(o);
     }
+    if (S.mosq && len2(S.mosq.x - cx, S.mosq.z - cz) < TUNE.blastRadius + 1) shoo(S.mosq.x - cx, S.mosq.z - cz, 2, 'pop');
   }
   // m이 받침 e 위에 얹혀 있는지
   function onTop(e, m) {
@@ -536,6 +643,7 @@ export function createSim(stage, placements) {
         case 'speaker': broadcast(e); break;
         case 'bike': if (o && o.body) { if (o.body.mass() > TUNE.bikeTopple) topple(e); else ringBell(e); } break;
         case 'tv': if (o && o.body) tvOn(e); break;
+        case 'dog': if (o && o.body && !(o.fetched && speed < 2)) bark(e); break;
         case 'gomusin': if (o && o.kind !== 'ground' && o.kind !== 'stone') hop(e); break;
         case 'darai':
           if (e.cooldown <= 0) { e.cooldown = .5; activate(e); const c = center(e); noise(e, e.def.noise, c.x, c.z); emit({ kind: 'thud', id: e.id }); }
@@ -657,6 +765,8 @@ export function createSim(stage, placements) {
       }
     }
 
+    for (const e of ents) if (e.type === 'dog') dogStep(e, all);
+    mosqStep();
     // 펌프 물줄기와 주전자
     for (const pump of S.buildings) {
       if (pump.type !== 'pump' || pump.pumping == null || t < pump.waterOn || t > pump.waterOff) continue;
@@ -815,6 +925,7 @@ export function createSim(stage, placements) {
     wrong: S.wrong,
     melodyBest: S.melody.best,
     hands: ents.filter(e => e.throwPower > 0).length,
+    wacky: [...S.wacky],
     rigAll: ents.some(e => e.rig) && ents.filter(e => e.rig).every(e => e.active),
   });
   S.dispose = () => { queue.free(); world.free(); };

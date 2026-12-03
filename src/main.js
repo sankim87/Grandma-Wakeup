@@ -18,9 +18,12 @@ const params = new URLSearchParams(location.search);
 const SAVE_KEY = 'grandma-wakeup-v1';
 function loadSave() {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.stars) return s; } catch { /* 처음 */ }
-  return { variant: null, stars: {}, sigs: {}, open: 1 };
+  return { variant: null, stars: {}, sigs: {}, open: 1, wacky: {} };
 }
 const save = loadSave();
+save.wacky ||= {};
+// 기상천외 클리어 도장 이름
+const WACKY = { fetch: '누렁이 배달부', harmony: '장독 화음', shoo: '모기 퇴치', lullaby: '트로트 자장가' };
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* 저장 못 해도 게임은 돼요 */ } }
 if (params.has('unlock')) save.open = STAGES.length;
 
@@ -878,6 +881,14 @@ function overlayFor(type, pl) {
       break;
     }
     case 'speaker': add(new THREE.RingGeometry(TUNE.waveRadius - .04, TUNE.waveRadius, 64), '#f97316', .5); break;
+    case 'jangdok': if (pl?.opt === 'empty') { const l = label('빈 독 · 우웅~', '#92400e'); l.scale.multiplyScalar(.7); l.position.set(0, 1.35, 0); g.add(l); } break;
+    case 'dog': { // 누렁이 앞마당(물건을 무는 곳)과 던지는 쪽
+      const r = add(new THREE.RingGeometry(TUNE.dogReach - .05, TUNE.dogReach, 36), '#b45309', .6); r.position.set(.33, .02, TUNE.dogFront);
+      const a = add(new THREE.PlaneGeometry(.1, 1.2), '#b45309', .45); a.position.set(.33, .02, TUNE.dogFront + .95);
+      const tip = add(new THREE.CircleGeometry(.16, 3), '#b45309', .6); tip.rotation.z = Math.PI / 2; tip.position.set(.33, .02, TUNE.dogFront + 1.6);
+      const l = label('물어서 휙', '#92400e'); l.scale.multiplyScalar(.7); l.position.set(.33, .45, TUNE.dogFront + 1.2); g.add(l);
+      break;
+    }
     case 'popper': { const [lx, lz] = [.05, .1]; const r = add(new THREE.RingGeometry(TUNE.blastRadius - .04, TUNE.blastRadius, 64), '#ef4444', .5); r.position.set(lx, .02, lz); break; }
     case 'gomusin': { const a = add(new THREE.PlaneGeometry(.12, TUNE.hopForward * .9), '#a855f7', .45); a.position.set(0, .02, TUNE.hopForward * .45 + .2); const tip = add(new THREE.CircleGeometry(.16, 3), '#a855f7', .55); tip.rotation.z = Math.PI / 2; tip.position.set(0, .02, TUNE.hopForward + .2); break; }
     case 'hojokban': { // 튕겨 올리는 방향: 보는 쪽으로 솟는 화살표
@@ -1078,6 +1089,7 @@ async function loadStage(id) {
     for (const p of saved) if (p.rigIdx != null && items[p.rigIdx]?.rig) { Object.assign(items[p.rigIdx].pl, { x: p.x, z: p.z, rot: p.rot }); applyPose(items[p.rigIdx]); }
   }
   layHalmae(halmae);
+  setMosqMarker();
   mode = 'edit';
   renderHud();
   playStageIntro(); startClues();
@@ -1312,7 +1324,7 @@ function selectItem(it) {
   for (const id of ['rot-left', 'rot-right']) $(id).classList.toggle('hidden', !!it.fixed);
   $('sel-remove').classList.toggle('hidden', !!(it.fixed || it.rig));
   const opt = $('opt-toggle');
-  if (d.options && !it.fixed && !it.rig) { opt.classList.remove('hidden'); opt.textContent = (d.options.find(o => o[0] === (it.pl.opt || 'on')) || d.options[0])[1] + ' ⇄'; }
+  if (d.options && !it.fixed && !it.rig) { opt.classList.remove('hidden'); opt.textContent = (d.options.find(o => o[0] === (it.pl.opt || d.options[0][0])) || d.options[0])[1] + ' ⇄'; }
   else opt.classList.add('hidden');
   const isFan = it.pl.type === 'fan' && !it.fixed && !it.rig;
   $('fan-power').classList.toggle('hidden', !isFan);
@@ -1367,7 +1379,7 @@ $('opt-toggle').onclick = () => {
   if (!selected) return;
   const opts = selected.def.options, cur = selected.pl.opt || opts[0][0];
   selected.pl.opt = opts[(opts.findIndex(o => o[0] === cur) + 1) % opts.length][0];
-  if (selected.pl.type === 'fan') { const vis = selected.overlay.visible; selected.overlay.parent.remove(selected.overlay); selected.overlay = overlayFor('fan', selected.pl); selected.overlay.visible = vis; selected.group.add(selected.overlay); }
+  if (selected.pl.type === 'fan' || selected.pl.type === 'jangdok') { const vis = selected.overlay.visible; selected.overlay.parent.remove(selected.overlay); selected.overlay = overlayFor(selected.pl.type, selected.pl); selected.overlay.visible = vis; selected.group.add(selected.overlay); }
   selectItem(selected); audio.sfx('click'); saveLayout();
 };
 
@@ -1394,7 +1406,7 @@ async function startDrawerDrag(e, type) {
   if (stage.moves != null && movesUsed() >= stage.moves) { movesToast(); return; }
   e.preventDefault(); hideTip();
   audio.unlockAudio();
-  const pl = { type, x: 0, z: 1, y: 0, rot: type === 'fan' ? 4 : 0, opt: PROPS[type].options ? 'on' : undefined, power: type === 'fan' ? 2 : undefined };
+  const pl = { type, x: 0, z: 1, y: 0, rot: type === 'fan' ? 4 : 0, opt: PROPS[type].options ? PROPS[type].options[0][0] : undefined, power: type === 'fan' ? 2 : undefined };
   drag = { pl, item: null, fromDrawer: true, pending: true, x: e.clientX, y: e.clientY, id: e.pointerId };
   const it = await makeItem(pl, false);
   if (!drag || drag.pl !== pl) { removeItem(it); return; }
@@ -1660,7 +1672,7 @@ function startPlay() {
   reactState = { last: -9, level: 0, propSaid: new Set(), lastLine: 0 };
   slowmo = { until: 0, used: false }; Object.assign(near, { peak: 0, lastRise: 0, shown: false }); chainCam.endT = chainCam.last = 0; camEase = 12; clearMood();
   for (const it of items) { it.overlay.visible = false; it.ring.visible = false; if (it.pin) it.pin.visible = false; }
-  tension.used = false; renderScore(0); planRandomEvent();
+  tension.used = false; renderScore(0); planRandomEvent(); mosq.lastBuzz = -9; if (mosq.marker) mosq.marker.visible = false;
   for (const v of buildingVis) v.overlay.visible = false;
   halmae.say('');
   setPip(true); updatePip(0);
@@ -1685,9 +1697,10 @@ function stopPlay(silent) {
     if (it.pl.type === 'stove') { if (it.asset.parts?.ember) it.asset.parts.ember.visible = true; if (it.asset.parts?.steam) it.asset.parts.steam.visible = true; }
   }
   resetBuildings();
+  if (mosq.marker) mosq.marker.visible = true;
   for (const fx of effects) fx.dispose(); effects.length = 0; clearJiggles(); hitStopUntil = 0;
   rain.visible = false;
-  slowmo = { until: 0, used: false }; chainCam.endT = 0; camEase = 12; clearMood(); endTension(); clearRandomEvent(); if (stage) renderScore(0); if (ringMesh) ringMesh.visible = false; for (const m of jugMeshes) m.visible = false; setCrisis(false); endCine(); setPip(false);
+  slowmo = { until: 0, used: false }; chainCam.endT = 0; camEase = 12; clearMood(); endTension(); clearRandomEvent(); hideMosq(); if (stage) renderScore(0); if (ringMesh) ringMesh.visible = false; for (const m of jugMeshes) m.visible = false; setCrisis(false); endCine(); setPip(false);
   if (halmae && stage) { halmae.stand(); layHalmae(halmae); halmae.say(''); }
   audio.setTempo(90); audio.duckBgm(false); if (!silent) { audio.startBgm(90); if (stage) audio.setAmbience(stage.sunset ? 'dusk' : 'day'); }
   if (stage) { updateMeters(); updatePlayButton(); }
@@ -1886,6 +1899,22 @@ function handleEvent(e) {
     case 'note': { renderScore(e.idx); const n = $('score').children[e.idx - 1]; if (n) n.animate([{ transform: 'scale(1.5)' }, { transform: 'scale(1.08)' }], { duration: 260 }); audio.sfx('star'); break; }
     case 'note-reset': { renderScore(sim?.melody.idx || 0); const s = $('score'); s.classList.remove('reset'); void s.offsetWidth; s.classList.add('reset'); floatText('악보 처음부터!', HALMAE_HEAD.x, 1.5, HALMAE_HEAD.z, '#d6342c'); break; }
     case 'melody': { renderScore(4, true); setTimeout(() => { if (mode === 'play' || mode === 'result') halmae.say(LINES.lullaby, false); }, 200); focusHalmae(1.5); ripple(HALMAE_HEAD.x, HALMAE_HEAD.z, 2, '#f9a8d4', 1.4); break; }
+    case 'hum': { const c = it.group.position; it.asset.playGag(); audio.sfx('hum', (e.n || 1) - 1); kick(it, .5, 2); floatText(e.n >= 2 ? `우웅~ (${e.n}/3)` : '우웅~', c.x, 1.4, c.z, '#92400e'); ripple(c.x, c.z, 1.3, '#f59e0b', 1.2); break; }
+    case 'harmony': {
+      audio.sfx('harmony'); ripple(HALMAE_HEAD.x, HALMAE_HEAD.z, 2.4, '#fbbf24', 1.6); floatText('장독 화음! 스르르…', HALMAE_HEAD.x, 1.7, HALMAE_HEAD.z, '#b45309');
+      setTimeout(() => { if (mode === 'play' || mode === 'result') halmae.say(LINES.harmony, false); }, 300); focusHalmae(1.3); wackyToast('harmony'); break;
+    }
+    case 'sniff': { const c = it.group.position; kick(it, .6, 3); floatText('킁킁?', c.x, 1.2, c.z, '#92400e'); break; }
+    case 'fetch': { const c = it.group.position; it.asset.playGag(); audio.sfx('woof', c); kick(it, 1, 3); floatText('덥석! 휙~', c.x, 1.3, c.z, '#b45309'); wackyToast('fetch'); break; }
+    case 'bark': { const c = it.group.position; it.asset.playGag(); audio.sfx('bark', c); kick(it, 1.2, 4); shakeScreen(.1); floatText('멍멍멍!', c.x, 1.4, c.z, '#7c2d12'); ripple(c.x, c.z, 1.4, '#f97316', .7); break; }
+    case 'mosquito': showMosq(); floatText('앵~', e.x, 1.5, e.z, '#334155'); break;
+    case 'buzz': audio.sfx('mosquito', new THREE.Vector3(HALMAE_HEAD.x, .9, HALMAE_HEAD.z)); doFlinch(.3); setTimeout(() => { if (mode === 'play' && sim && sim.gauge < 60) halmae.say(LINES.mosquito, false); }, 500); break;
+    case 'shoo': audio.sfx('swoosh'); floatText(e.by === 'steam' ? '김에 휙! 모기 퇴치' : e.by === 'pop' ? '뻥! 모기 퇴치' : '바람에 휙! 모기 퇴치', e.x, e.y + .5, e.z, '#0f766e'); wackyToast('shoo'); break;
+    case 'mosq-leave':
+      if (e.why === 'bite') { floatText('따끔! +' + TUNE.mosqBite, HALMAE_HEAD.x, 1.2, HALMAE_HEAD.z, '#d6342c'); doFlinch(.6); setTimeout(() => { if (mode === 'play') halmae.say(LINES.mosquitoBite, false); }, 300); hideMosq(); }
+      else if (e.why === 'covered') { floatText('덮여서 못 무네', HALMAE_HEAD.x, 1.2, HALMAE_HEAD.z, '#0f766e'); hideMosq(); }
+      else hideMosq();
+      break;
     case 'bump-halmae': floatText('할매를 건드림!', HALMAE_HEAD.x, 1.3, HALMAE_HEAD.z, '#d6342c'); break;
     case 'rain': rain.visible = true; audio.sfx('rain'); break;
     case 'wake': break;
@@ -2156,6 +2185,10 @@ function showResult(ok, stars, msg, signature, stats, quote = '', e = {}) {
     save.open = Math.max(save.open, Math.min(STAGES.length, stage.id + 1));
     writeSave();
   }
+  const wk = ok ? (stats.wacky || []).filter(k => WACKY[k]) : [];
+  if (wk.length) { save.wacky[stage.id] = [...new Set([...(save.wacky[stage.id] || []), ...wk])]; writeSave(); }
+  const st = $('result-wacky'); st.classList.toggle('hidden', !wk.length);
+  if (wk.length) { st.innerHTML = `<b>기상천외 클리어!</b><small>${wk.map(k => WACKY[k]).join(' · ')}</small>`; st.classList.remove('stamp-in'); void st.offsetWidth; st.classList.add('stamp-in'); setTimeout(() => audio.sfx('drum'), 500); }
   $('result-title').textContent = ok ? (stage.goal === 'wake' ? '뻥이요! 성공' : '성공!') : (stage.goal === 'wake' ? '아직이에요' : '할매가… 깼어요?');
   if (!ok && !/woke/.test(String(msg)) && msg && !msg.includes('문디') && !msg.includes('서래이') && !msg.includes('시끼') && !msg.includes('할배')) $('result-title').textContent = '실패';
   const total = ok ? save.stars[stage.id] : best;
@@ -2224,7 +2257,7 @@ function showSelect() {
     b.style.setProperty('--i', shown.indexOf(s));
     b.disabled = locked;
     b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon">${locked ? ICONS.lock : ICONS[s.goal] || ICONS.basket}</i>${s.sunset ? '<i class="st-sun"></i>' : ''}${s.rainAt ? '<i class="st-rain"></i>' : ''}</span>`
-      + `<span class="st-num">${s.id}</span>${fresh ? '<span class="st-new">도전!</span>' : ''}`
+      + `<span class="st-num">${s.id}</span>${fresh ? '<span class="st-new">도전!</span>' : ''}${(save.wacky[s.id] || []).length ? `<span class="st-wacky" title="${save.wacky[s.id].map(k => WACKY[k]).join(', ')}">기상천외</span>` : ''}`
       + `<span class="st-body"><b>${s.name}</b><em class="st-goal">${locked ? '앞 판을 깨면 열려요' : g.goal}</em><small>${locked ? '' : s.brief}</small></span>`
       + `<span class="s">${[1, 2, 3].map(n => `<i class="${got.includes(n) ? 'on' : ''}">★</i>`).join('')}</span>`;
     b.onmouseenter = () => { if (!locked) audio.sfx('tick'); };
@@ -2302,7 +2335,7 @@ function frame() {
     while (sim.processed < sim.events.length) handleEvent(sim.events[sim.processed++]);
     syncBodies();
     updateMeters();
-    tickNearMiss(); tickChainCam(); tickTension(); tickRandomEvent();
+    tickNearMiss(); tickChainCam(); tickTension(); tickRandomEvent(); tickMosq();
   } else if (mode === 'result' && sim) {
     while (sim.processed < sim.events.length) handleEvent(sim.events[sim.processed++]);
   }
@@ -2401,6 +2434,42 @@ function endTension() {
   if (mode === 'play' && !crisis && !cut.on) endCine();
 }
 // ── 마당 돌발 손님: 재생 중 가끔 지나가는 작은 사건이에요. 그림과 소리만 바뀌고 판정에는 영향이 없어요. ──
+// ── 모기 (12차): 위치는 시뮬레이션이 정하고, 여기서는 그림과 날갯짓만 그려요 ──
+const mosq = { mesh: null, marker: null, lastBuzz: -9 };
+function makeMosqMesh() {
+  const g = new THREE.Group();
+  const dark = new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: .6 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(.018, .07, 3, 6), dark); body.rotation.z = Math.PI / 2; g.add(body);
+  const nose = new THREE.Mesh(new THREE.CylinderGeometry(.003, .003, .06, 4), dark); nose.rotation.z = Math.PI / 2; nose.position.x = .07; g.add(nose);
+  const wingMat = new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false });
+  g.userData.wings = [-1, 1].map(k => { const w = new THREE.Mesh(new THREE.CircleGeometry(.045, 8), wingMat); w.position.set(0, .02, k * .03); w.rotation.x = -Math.PI / 2; g.add(w); return w; });
+  g.scale.setScalar(3); // 화면에서 보이게 크게 그려요
+  return g;
+}
+function showMosq() { if (!mosq.mesh) { mosq.mesh = makeMosqMesh(); scene.add(mosq.mesh); } mosq.mesh.visible = true; }
+function hideMosq() { if (mosq.mesh) mosq.mesh.visible = false; }
+function tickMosq() {
+  const q = sim?.mosq;
+  if (!q || !mosq.mesh || q.state === 'gone') return;
+  const t = sim.t, j = q.state === 'buzz' ? .06 : .02;
+  mosq.mesh.position.set(q.x + Math.sin(t * 23) * j, q.y + Math.sin(t * 31) * j * .6, q.z + Math.cos(t * 19) * j);
+  mosq.mesh.rotation.y = Math.sin(t * 3) * 1.2;
+  for (const [i, w] of mosq.mesh.userData.wings.entries()) w.rotation.y = Math.sin(t * 90 + i * Math.PI) * .8;
+  if (q.state === 'buzz' && t - mosq.lastBuzz > 1.1) { mosq.lastBuzz = t; audio.sfx('mosquito', mosq.mesh.position); }
+}
+function setMosqMarker() { // 편집할 때 모기가 올 시각과 자리를 미리 보여 줘요
+  if (mosq.marker) { scene.remove(mosq.marker); mosq.marker = null; }
+  if (!stage.mosquito) return;
+  const g = new THREE.Group();
+  const l = label(`${stage.mosquito.at}초 모기 앵~`, '#334155'); l.scale.multiplyScalar(.75); l.position.set(0, .55, 0); g.add(l);
+  const m = makeMosqMesh(); g.add(m);
+  const r = new THREE.Mesh(new THREE.RingGeometry(.2, .24, 24), new THREE.MeshBasicMaterial({ color: '#64748b', transparent: true, opacity: .7, depthTest: false, side: THREE.DoubleSide }));
+  r.rotation.x = -Math.PI / 2; r.renderOrder = 5; g.add(r);
+  g.position.set(HALMAE_HEAD.x - .1, HALMAE_HEAD.y + .42, HALMAE_HEAD.z + .38);
+  scene.add(g); mosq.marker = g;
+}
+// 기상천외 상호작용이 처음 일어나면 화면 위에 작은 도장을 띄워요
+function wackyToast(k) { if (!WACKY[k]) return; toast(`기상천외! ${WACKY[k]}`, 1600); }
 const randEv = { at: 0, done: true, fx: null };
 function planRandomEvent() { randEv.done = Math.random() < .35; randEv.at = 2.5 + Math.random() * 6; randEv.kind = pick(['tofu', 'fly', 'gust', 'rooster'], Math.floor(Math.random() * 4)); }
 function clearRandomEvent() { randEv.done = true; if (randEv.fx) { scene.remove(randEv.fx); randEv.fx = null; } ambient.setWind(0); }

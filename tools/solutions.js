@@ -11,6 +11,9 @@ export const SOLUTIONS = {
   2: [
     { name: '고무신 약하게 던지기 → 고정 고무신', props: [{ type: 'gomusin', x: 1.55, z: 1.8, rot: 4, throwPower: 1, throwAt: 0 }] },
     { name: '고무신 세게 던지기 → 장작 넘어 고정 고무신', props: [{ type: 'gomusin', x: -1.6, z: .45, rot: 2, throwPower: 3, throwAt: 0 }] },
+    { name: '기상천외: 고무신을 누렁이 앞에 던짐 → 누렁이가 물어서 고정 고무신에 던짐 → 댓돌', wacky: 'fetch', props: [
+      { type: 'dog', x: -.73, z: -1.37, rot: 1 },
+      { type: 'gomusin', x: .05, z: 2.35, rot: 4, throwPower: 3, throwAt: 0 }] },
   ],
   3: [
     { name: '옆바람 → 몸빼가 확성기를 덮음', props: [
@@ -20,6 +23,12 @@ export const SOLUTIONS = {
       { type: 'mompe', x: .3, z: -1.0, rot: 2 },
       { type: 'fan', x: 1.5, z: -1.0, rot: 6, opt: 'bump' },
       { type: 'dosirak', x: 1.5, z: .3, rot: 4, throwPower: 2, throwAt: 2 }] },
+    { name: '기상천외: 몸빼로 확성기 덮기 + 빈 장독 3개가 방송에 맞춰 "우웅~" 화음', wacky: 'harmony', props: [
+      { type: 'mompe', x: .3, z: -1.0, rot: 2 },
+      { type: 'fan', x: 1.5, z: -1.0, rot: 6, opt: 'on' },
+      { type: 'jangdok', x: -2.3, z: -1.3, rot: 0, opt: 'empty' },
+      { type: 'jangdok', x: -1.9, z: .1, rot: 0, opt: 'empty' },
+      { type: 'jangdok', x: .6, z: .2, rot: 0, opt: 'empty' }] },
   ],
   4: [
     { name: '밥솥 김 → 몸빼가 돌담을 넘음, 선풍기 → 다라이 → 고무신', props: [
@@ -30,6 +39,11 @@ export const SOLUTIONS = {
       { type: 'cooker', x: -2.2, z: 1.0, rot: 0 },
       { type: 'fan', x: -2.8, z: 1.9, rot: 3, opt: 'on' },
       { type: 'dosirak', x: .6, z: 1.2, rot: 4, throwPower: 3, throwAt: 0 }] },
+    { name: '기상천외: 첫 풀이 + 선풍기 한 대로 할매 귀 옆 모기 쫓기', wacky: 'shoo', props: [
+      { type: 'cooker', x: -2.2, z: 1.0, rot: 0 },
+      { type: 'fan', x: -2.8, z: 1.9, rot: 3, opt: 'on' },
+      { type: 'fan', x: .6, z: 2.3, rot: 4, opt: 'on' },
+      { type: 'fan', x: 2.6, z: 1.6, rot: 4, opt: 'on' }] },
   ],
   5: [
     { name: '선풍기 → 다라이 → 고무신 → 발판 (빠른 풀이)', props: [

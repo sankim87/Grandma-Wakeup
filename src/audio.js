@@ -156,12 +156,17 @@ const SYNTH = {
   handbell: t => { for (let i = 0; i < 4; i++) tone(out, t + i * .16, { freq: i % 2 ? 1560 : 1320, type: 'triangle', dur: .14, vol: .07 }); }, // 두부 장수 종
   buzz: t => tone(out, t, { freq: 190, type: 'sawtooth', dur: 1.6, vol: .025, slide: 1.15, slideTime: 1.6 }),
   rooster: t => { [0, .18, .36].forEach((d, i) => tone(out, t + d, { freq: [520, 700, 600][i], type: 'sawtooth', dur: [.16, .16, .5][i], vol: .05, slide: [1.2, 1.1, .7][i] })); },
+  hum: (t, n = 0) => { const f = [98, 123.5, 146.8, 110][n % 4]; tone(out, t, { freq: f, type: 'sine', dur: 1.8, vol: .22, attack: .12 }); tone(out, t, { freq: f * 2.01, type: 'sine', dur: 1.3, vol: .05, attack: .2 }); noise(out, t, { dur: .06, vol: .1, freq: 500, q: 2 }); }, // 빈 장독 "우웅~"
+  harmony: t => { [98, 123.5, 146.8, 196].forEach((f, i) => tone(out, t + i * .05, { freq: f, type: 'sine', dur: 2.6, vol: .13, attack: .3 })); [0, .3, .6].forEach((d, i) => tone(out, t + .2 + d, { freq: mtof(79 + i * 4), type: 'triangle', dur: .5, vol: .05 })); },
+  bark: t => { [0, .2, .4].forEach(d => { noise(out, t + d, { dur: .09, vol: .35, freq: 700, q: 1.2, sweep: .6 }); tone(out, t + d, { freq: 380, type: 'sawtooth', dur: .09, vol: .12, slide: .55, slideTime: .08 }); }); }, // 멍멍멍
+  woof: t => { noise(out, t, { dur: .08, vol: .22, freq: 800, q: 1.2, sweep: .6 }); tone(out, t, { freq: 420, type: 'sawtooth', dur: .08, vol: .08, slide: .6, slideTime: .07 }); }, // 컹! (물어서 던질 때)
+  mosquito: t => { tone(out, t, { freq: 620, type: 'sawtooth', dur: 1.1, vol: .018, attack: .2, slide: 1.06, slideTime: 1 }); tone(out, t, { freq: 633, type: 'square', dur: 1.1, vol: .008, attack: .2 }); }, // 앵~
   splash: t => { noise(out, t, { dur: 1.8, vol: .22, type: 'bandpass', freq: 1400, q: .5, attack: .08 }); for (let i = 0; i < 5; i++) tone(out, t + .1 + i * .17, { freq: 700 + i * 130, type: 'sine', dur: .05, vol: .04, slide: 1.6, slideTime: .04 }); },
 };
 export const SFX_NAMES = Object.keys(SYNTH);
 
 // 같은 소리도 매번 음높이·크기가 조금씩 달라요(±5%). 위치를 주면 화면 왼쪽·오른쪽으로 들려요.
-const NO_JITTER = new Set(['chain', 'start', 'clear', 'fail', 'star', 'ding', 'rec']);
+const NO_JITTER = new Set(['hum', 'harmony', 'chain', 'start', 'clear', 'fail', 'star', 'ding', 'rec']);
 let jit = 12345;
 const rnd = () => (jit = (jit * 16807) % 2147483647) / 2147483647;
 // 소리 한 번의 출구: 크기, 화면 왼·오 위치, 잔향 보내기를 묶어요.

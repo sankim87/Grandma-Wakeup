@@ -20,8 +20,9 @@ for (const stage of STAGES) {
     }
     const [a, b] = runs;
     const same = JSON.stringify(a.res) === JSON.stringify(b.res) && JSON.stringify(a.stats) === JSON.stringify(b.stats);
-    if (!a.res.ok) failed++;
-    console.log(`S${stage.id} ${sol.name}: ${a.res.ok ? 'OK' : 'FAIL'} (${a.res.reason}, ${a.res.t.toFixed(2)}s) gauge max ${a.stats.maxGauge.toFixed(1)} chain ${a.stats.chainTypes.join(',')} rattles ${a.stats.rattles} deterministic=${same}`);
+    const wackyOk = !sol.wacky || a.stats.wacky.includes(sol.wacky); // 기상천외 풀이는 그 상호작용이 실제로 일어나야 해요
+    if (!a.res.ok || !wackyOk) failed++;
+    console.log(`S${stage.id} ${sol.name}: ${a.res.ok && wackyOk ? 'OK' : 'FAIL'}${sol.wacky ? ` [${sol.wacky}${wackyOk ? '' : ' 없음'}]` : ''} (${a.res.reason}, ${a.res.t.toFixed(2)}s) gauge max ${a.stats.maxGauge.toFixed(1)} chain ${a.stats.chainTypes.join(',')} rattles ${a.stats.rattles} deterministic=${same}`);
   }
 }
 process.exit(failed ? 1 : 0);

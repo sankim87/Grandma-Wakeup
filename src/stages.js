@@ -23,7 +23,7 @@ export const STAGES = [
     id: 2, time: 'noon', chapter: 1, name: '고무신 제자리', goal: 'stone',
     brief: '고무신을 평상 앞 댓돌에 올려요.',
     learn: '움직이는 물체가 부딪히면 다른 소품이 깨어나요. 고무신은 손으로 던질 수도 있어요(손 1번).',
-    unlock: ['gomusin', 'darai'], limit: 14, hands: 1,
+    unlock: ['gomusin', 'darai', 'dog'], limit: 14, hands: 1,
     obstacles: [{ kind: 'wood', x: .55, z: .45, axis: 'z' }],
     fixtures: [
       { type: 'gomusin', x: 1.55, z: .45, rot: 2, tag: 'goal' },
@@ -49,8 +49,9 @@ export const STAGES = [
   {
     id: 4, time: 'cloudy', chapter: 1, name: '소나기 전에', goal: 'eave', rainAt: 16,
     brief: '16초에 소나기가 와요. 그 전에 몸빼와 고무신을 처마 밑으로 옮겨요.',
-    learn: '보온밥솥은 8초가 지나면 저절로 김을 뿜어요.',
+    learn: '보온밥솥은 8초가 지나면 저절로 김을 뿜어요. 4초에 모기 한 마리가 할매 귀 옆에 와서 앵앵거려요(1초에 +3, 6초 버티면 물고 +5). 선풍기 바람이나 밥솥 김으로 쫓을 수 있어요.',
     unlock: ['cooker', 'bowl'], limit: 16, hands: 2,
+    mosquito: { at: 4, from: [4.3, 1.8] }, // 4초에 모기 한 마리가 오른쪽 앞에서 날아와 할매 귀 옆에서 앵앵거려요
     obstacles: [{ kind: 'wall', x: -2.2, z: -.85, axis: 'x', len: 2.4 }],
     fixtures: [
       { type: 'mompe', x: -2.2, z: 1.0, rot: 0, tag: 'goal' },
@@ -146,6 +147,9 @@ export const LINES = {
   chulsoo: '철수 이노무 시끼… 또 무슨 짓을…',
   lullaby: '깡… 따르릉… 쨍…\n(흥얼) 자장 자장 우리 강새이…',
   grandpa: '할배가 깡, 따르릉, 쨍,\n그라고 노래 틀어 주믄…',
+  harmony: '(우웅~) 아이고 좋다…\n절에 온 거 같네… 드르렁…',
+  mosquito: '(찰싹) …이노무 모기…\n어데 앵앵거리노…',
+  mosquitoBite: '아이 가려바라!\n이노무 모기 새끼…',
   shattered: '내 놋주발! 시집올 때 가 온 긴데,\n이 철수 이노무 시끼!',
   wrongBox: ['누가 내 함 뒤지노…!', '거는 아이다… 음냐…', '어데 손대노… 드르렁…'],
   sleep: ['드르렁… 퓨우…'],
@@ -170,6 +174,7 @@ export const LINES = {
     hojokban: '상 엎지 마래이,\n그거 혼수품이다…',
     pump: '누가 물 퍼 쓰노…\n물세 아깝다…',
     stove: '주전자 물 다 쫄았나…',
+    dog: '누렁아, 고마 짖어라…\n할매 잔다…',
   },
   whistle: '아이고 시끄러바라!\n주전자 누가 올렸노!',
   douse: '(쿨쿨) …불 껐재?\n연탄 아깝다…',

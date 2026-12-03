@@ -49,6 +49,8 @@ export const PROPS = {
     input: '진동이나 부딪힘을 받으면 뚜껑이 울려요',
     output: '달그락 소리를 내요. 세게 맞으면 독이 깨져서 바로 실패예요',
     noise: 10, footprint: [[0, 0, .75]], top: .84,
+    options: [['full', '장 든 독'], ['empty', '빈 독']],
+    hum: '빈 독은 맞으면 달그락 대신 "우웅~" 울려요. 할매가 그 소리에 더 깊이 자요(게이지 −6). 빈 독 3개가 3초 안에 차례로 울리면 화음이 돼요(−20)',
   },
   dosirak: {
     name: '양은 도시락', asset: 'dosirak', fn: 'createDosirak', opts: {}, scale: 1.8, throwable: true,
@@ -99,6 +101,12 @@ export const PROPS = {
     noise: 15, footprint: [[0, 0, .4]],
     options: [['trot', '트로트'], ['static', '지지직']],
   },
+  dog: {
+    name: '누렁이와 개집', asset: 'nureongi', fn: 'createNureongi', opts: {}, scale: 1.3,
+    input: '앞마당(누렁이 앞 동그라미)에 가벼운 물건이 굴러오거나 떨어지면 물어요. 세게 부딪히거나 방송 파동을 받으면 짖어요',
+    output: '물건을 물어서 보는 쪽으로 약 2 m 휙 던져요(최대 3번). 짖으면 "멍멍!" 소음 14',
+    noise: 14, footprint: [[-.26, -.07, .5], [.33, .3, .3]],
+  },
   // 8판 철수 장치. 서랍에는 없고, 판에 처음부터 놓여 있어요.
   bike: {
     name: '짐자전거', asset: 'cargo-bike', fn: 'createCargoBike', opts: {},
@@ -147,10 +155,10 @@ export const MATERIALS = {
 };
 export const PROP_MATERIAL = {
   fan: 'metal', mompe: 'cloth', speaker: 'metal', gomusin: 'rubber', popper: 'metal',
-  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic', tv: 'wood', bike: 'metal', cart: 'metal', gate: 'metal', jug: 'plastic',
+  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic', tv: 'wood', dog: 'wood', bike: 'metal', cart: 'metal', gate: 'metal', jug: 'plastic',
 };
 
-export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban', 'tv'];
+export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban', 'tv', 'dog'];
 
 export const TUNE = {
   windRange: 3, swingPeriod: 4, windCos: .82, windForce: 7.5, windTop: 2.1,
@@ -175,5 +183,9 @@ export const TUNE = {
   // 8판: 말통이 굴러가는 속도(앞, 뒤), 리어카가 던지는 속도와 손잡이 끝에서 집는 거리
   bikeTopple: 1, bellNoise: 6, // 이 무게(kg) 넘는 물건이 부딪혀야 짐자전거가 쓰러져요. 가벼우면 벨만 울려요
   lullTime: 6, lullRate: 7, tvStatic: 15, melodyGap: 4.5, // 9판: 트로트 자장가(초, 1초에 내려가는 게이지), 음 사이 최대 쉼
+  // 12차: 돌발 이벤트와 기상천외 상호작용
+  mosqSpeed: 1.1, mosqNoise: 1.5, mosqGap: .5, mosqTime: 6, mosqBite: 5, // 모기: 0.5초마다 소음 1.5(1초에 3), 6초 버티면 물고 +5
+  humCalm: 6, harmonyWindow: 3, harmonyCalm: 20, // 빈 장독: 한 번 울릴 때 −6, 3초 안에 3개면 화음 −20
+  dogMass: .7, dogReach: .5, dogFront: .78, dogDelay: .35, dogTossFwd: 2.6, dogTossUp: 3.4, dogFetchMax: 3, barkNoise: 14,
   jugFwd: 4.4, jugBack: 4.2, jugMass: 2, flingUp: 3.5, flingFwd: 1.4, flingReach: .42, cartHandle: 1.5,
 };
