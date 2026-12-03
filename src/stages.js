@@ -115,13 +115,25 @@ export const STAGES = [
     star3: { kind: 'maxGauge', below: 30, text: '할매 잠 게이지가 30을 넘지 않아요' },
     hint: '장치를 멈추지 말고, 마지막 한 칸의 방향만 바꿔 보세요. 리어카를 돌리면 손잡이 끝의 놋주발도 같이 돌아요. 놋주발이 떨어지는 길에 호족반을 두어도 돼요.',
   },
+  {
+    id: 9, time: 'afternoon', chapter: 2, name: '할배 자장가', goal: 'melody', startGauge: 40,
+    brief: '할매가 뒤척여요. "할배가 깡, 따르릉, 쨍, 그라고 노래 틀어 주믄 잠이 잘 왔는데…" 그 순서대로 소리를 내 드려요.',
+    learn: '악보 칸 4개가 소리 날 때마다 채워져요. 순서가 틀리거나 4.5초 넘게 쉬면 처음부터예요. 브라운관 TV는 부딪히면 켜지고, "트로트"는 자장가가 돼요.',
+    unlock: ['tv'], limit: 20, hands: 2,
+    melody: ['clang', 'bell', 'ting', 'song'],
+    obstacles: [{ kind: 'wall', x: -.4, z: 2.3, axis: 'x', len: 1.6 }],
+    fixtures: [
+      { type: 'bike', x: -2.6, z: .3, rot: 0 },
+    ],
+    star3: { kind: 'hands', max: 1, text: '손으로 1번만 던져요' },
+    hint: '깡은 도시락, 따르릉은 짐자전거 벨, 쨍은 돌담에 세게 던진 놋주발이에요. 쓰러진 자전거의 말통이 TV를 치게 해 보세요.',
+  },
 ];
 
 // 장(chapter) 이름. 낮잠 지도에서 장마다 칸을 나눠요.
 export const CHAPTERS = { 1: '1장 마당 낮잠', 2: '2장 뒤뜰과 대문' };
 // 아직 만들지 않은 판. 낮잠 지도에 잠긴 카드로 미리 보여 줘요.
 export const COMING = [
-  { id: 9, chapter: 2, name: '할배 자장가', goal: 'melody' },
 ];
 
 // 7판 잠꼬대 단서. 정답 그릇마다 3줄: 맞는 곳 1줄, 아닌 곳 2줄이에요. 순서는 섞어서 보여 줘요.
@@ -132,6 +144,8 @@ export const CLUES = {
 };
 export const LINES = {
   chulsoo: '철수 이노무 시끼… 또 무슨 짓을…',
+  lullaby: '깡… 따르릉… 쨍…\n(흥얼) 자장 자장 우리 강새이…',
+  grandpa: '할배가 깡, 따르릉, 쨍,\n그라고 노래 틀어 주믄…',
   shattered: '내 놋주발! 시집올 때 가 온 긴데,\n이 철수 이노무 시끼!',
   wrongBox: ['누가 내 함 뒤지노…!', '거는 아이다… 음냐…', '어데 손대노… 드르렁…'],
   sleep: ['드르렁… 퓨우…'],

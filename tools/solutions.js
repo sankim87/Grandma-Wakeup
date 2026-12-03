@@ -79,4 +79,18 @@ export const SOLUTIONS = {
     { name: '놋주발이 떨어지는 길에 호족반 놓기 → 놋주발이 튕겨 소쿠리로', props: [
       { type: 'hojokban', x: 1.9, z: .4, rot: 0 }] },
   ],
+  9: [
+    { name: '손 1번: 도시락 깡 → 선풍기·다라이로 자전거 따르릉·쓰러짐 → 말통이 놋주발을 담에 쨍 → 말통이 TV 트로트', props: [
+      { type: 'dosirak', x: -3.6, z: 2.9, rot: 4, throwPower: 1, throwAt: 0 },
+      { type: 'fan', x: -2.6, z: 3.4, rot: 4, opt: 'on' },
+      { type: 'darai', x: -2.6, z: 2.4, rot: 0 },
+      { type: 'tv', x: -1.1, z: -.1, rot: 0, opt: 'trot' },
+      { type: 'bowl', x: -3.8, z: 0, rot: 0 }] },
+    { name: '손 2번: 도시락 깡 → 자전거 따르릉 → 놋주발을 돌담에 세게 던져 쨍 → 말통이 TV 트로트', props: [
+      { type: 'dosirak', x: -3.6, z: 2.9, rot: 4, throwPower: 1, throwAt: 0 },
+      { type: 'fan', x: -2.6, z: 2.6, rot: 4, opt: 'on' },
+      { type: 'darai', x: -2.6, z: 1.6, rot: 0 },
+      { type: 'tv', x: -1.2, z: 0, rot: 0, opt: 'trot' },
+      { type: 'bowl', x: -.4, z: 1.2, rot: 0, throwPower: 3, throwAt: 1 }] },
+  ],
 };

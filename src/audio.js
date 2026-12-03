@@ -150,6 +150,12 @@ const SYNTH = {
   },
   sizzle: t => { noise(out, t, { dur: 1.4, vol: .35, type: 'highpass', freq: 3200, attack: .01, sweep: .6 }); noise(out, t + .05, { dur: .5, vol: .2, type: 'bandpass', freq: 900, q: .8 }); },
   pump: t => { for (let i = 0; i < 3; i++) { tone(out, t + i * .45, { freq: 340, type: 'sawtooth', dur: .18, vol: .05, slide: 1.5, slideTime: .16 }); noise(out, t + i * .45 + .2, { dur: .12, vol: .14, freq: 500, q: 2 }); } },
+  bell: t => { for (let i = 0; i < 6; i++) { tone(out, t + i * .07, { freq: 2350, type: 'triangle', dur: .09, vol: .09 }); tone(out, t + i * .07, { freq: 3120, type: 'sine', dur: .07, vol: .05 }); } }, // 따르릉
+  trot: t => { [64, 67, 69, 67, 64, 62, 64].forEach((m, i) => { tone(out, t + i * .2, { freq: mtof(m), type: 'triangle', dur: .22, vol: .1 }); tone(out, t + i * .2, { freq: mtof(m - 12), type: 'sine', dur: .2, vol: .06 }); }); }, // 뽕짝 한 소절
+  tvstatic: t => noise(out, t, { dur: 1.2, vol: .28, type: 'highpass', freq: 2200, attack: .02 }),
+  handbell: t => { for (let i = 0; i < 4; i++) tone(out, t + i * .16, { freq: i % 2 ? 1560 : 1320, type: 'triangle', dur: .14, vol: .07 }); }, // 두부 장수 종
+  buzz: t => tone(out, t, { freq: 190, type: 'sawtooth', dur: 1.6, vol: .025, slide: 1.15, slideTime: 1.6 }),
+  rooster: t => { [0, .18, .36].forEach((d, i) => tone(out, t + d, { freq: [520, 700, 600][i], type: 'sawtooth', dur: [.16, .16, .5][i], vol: .05, slide: [1.2, 1.1, .7][i] })); },
   splash: t => { noise(out, t, { dur: 1.8, vol: .22, type: 'bandpass', freq: 1400, q: .5, attack: .08 }); for (let i = 0; i < 5; i++) tone(out, t + .1 + i * .17, { freq: 700 + i * 130, type: 'sine', dur: .05, vol: .04, slide: 1.6, slideTime: .04 }); },
 };
 export const SFX_NAMES = Object.keys(SYNTH);
