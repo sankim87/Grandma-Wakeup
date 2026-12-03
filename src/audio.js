@@ -115,6 +115,7 @@ const SYNTH = {
   star: t => tone(out, t, { freq: mtof(88), type: 'triangle', dur: .25, vol: .12 }),
   mumble: t => { [0, .07, .14].forEach((d, i) => tone(out, t + d, { freq: 180 + i * 25, type: 'triangle', dur: .07, vol: .07, slide: 1.15, slideTime: .05 })); },
   grumble: t => { [0, .06, .12, .18].forEach((d, i) => tone(out, t + d, { freq: 150 - i * 12, type: 'sawtooth', dur: .06, vol: .06, slide: .85, slideTime: .05 })); },
+  phew: t => { noise(out, t, { dur: .7, vol: .22, freq: 900, q: .8, sweep: .35, attack: .08 }); tone(out, t + .05, { freq: 520, type: 'triangle', dur: .5, vol: .08, slide: .5, slideTime: .45 }); },
   heartbeat: t => { [0, .18, .7, .88].forEach(d => tone(out, t + d, { freq: 62, dur: .14, vol: .5, slide: .7 })); },
   throw: t => { noise(out, t, { dur: .22, vol: .22, freq: 900, q: .7, sweep: 2.5 }); tone(out, t, { freq: 260, type: 'triangle', dur: .14, vol: .08, slide: 1.8, slideTime: .12 }); },
   clang: t => { [1180, 1630, 2370].forEach((f, i) => tone(out, t, { freq: f, type: 'triangle', dur: .5 - i * .1, vol: .12 - i * .03 })); noise(out, t, { dur: .05, vol: .25, freq: 3000, q: 1 }); },

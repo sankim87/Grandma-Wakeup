@@ -244,6 +244,12 @@ h1,h2{margin:0;letter-spacing:.01em}
 @keyframes breathe{50%{opacity:.55}}
 .slowmo{position:absolute;left:50%;top:12%;transform:translateX(-50%);font-family:var(--display);font-size:20px;color:#fff;background:rgba(214,52,44,.9);border-radius:999px;padding:3px 14px;opacity:0;transition:opacity .2s;pointer-events:none}
 .slowmo.on{opacity:1}
+.nearmiss{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%) rotate(-8deg) scale(.4);opacity:0;pointer-events:none;text-align:center;z-index:6}
+.nearmiss b{display:block;font-family:var(--display);font-size:58px;line-height:1;color:#ffd23f;-webkit-text-stroke:3px #3a2412;paint-order:stroke fill;text-shadow:0 5px 0 #3a2412,0 0 22px rgba(255,210,63,.6);letter-spacing:2px}
+.nearmiss small{display:inline-block;margin-top:6px;font-family:var(--display);font-size:17px;color:#fff;background:#3a2412;border-radius:999px;padding:3px 12px}
+.nearmiss.on{animation:stamp 1.5s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes stamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-8deg) scale(2.2)}14%{opacity:1;transform:translate(-50%,-50%) rotate(-8deg) scale(1)}80%{opacity:1;transform:translate(-50%,-50%) rotate(-5deg) scale(1.04)}100%{opacity:0;transform:translate(-50%,-62%) rotate(-5deg) scale(.95)}}
+@media (max-height:500px){.nearmiss b{font-size:40px}}
 
 .toast{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);background:rgba(20,16,12,.9);color:#fff7ed;padding:9px 18px;border-radius:999px;font-family:var(--display);font-size:17px;opacity:0;transition:opacity .25s;white-space:nowrap;z-index:3}
 .toast.on{opacity:1}

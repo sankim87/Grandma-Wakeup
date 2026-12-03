@@ -106,8 +106,9 @@ function updateCamera() {
   camera.updateProjectionMatrix();
   camera.userData.pxScale = scale;
 }
+let camEase = 12; // 연쇄 카메라가 따라갈 때만 느리게 움직여요
 function tickCamera(dt) {
-  const k = 1 - Math.exp(-dt * 12);
+  const k = 1 - Math.exp(-dt * camEase);
   let moving = false;
   for (const key of ['yaw', 'pitch', 'zoom', 'panX', 'panY']) {
     const d = viewGoal[key] - view[key];
@@ -1401,7 +1402,7 @@ function startPlay() {
   sim.processed = 0;
   mode = 'play'; simAcc = 0; playStart = performance.now();
   reactState = { last: -9, level: 0, propSaid: new Set(), lastLine: 0 };
-  slowmo = { until: 0, used: false };
+  slowmo = { until: 0, used: false }; Object.assign(near, { peak: 0, lastRise: 0, shown: false }); chainCam.endT = chainCam.last = 0; camEase = 12; clearMood();
   for (const it of items) { it.overlay.visible = false; it.ring.visible = false; if (it.pin) it.pin.visible = false; }
   for (const v of buildingVis) v.overlay.visible = false;
   halmae.say('');
@@ -1425,7 +1426,7 @@ function stopPlay(silent) {
   resetBuildings();
   for (const fx of effects) fx.dispose(); effects.length = 0; clearJiggles(); hitStopUntil = 0;
   rain.visible = false;
-  slowmo = { until: 0, used: false }; setCrisis(false); endCine(); setPip(false);
+  slowmo = { until: 0, used: false }; chainCam.endT = 0; camEase = 12; clearMood(); setCrisis(false); endCine(); setPip(false);
   if (halmae && stage) { halmae.stand(); layHalmae(halmae); halmae.say(''); }
   audio.setTempo(90); audio.duckBgm(false); if (!silent) { audio.startBgm(90); if (stage) audio.setAmbience(stage.sunset ? 'dusk' : 'day'); }
   if (stage) { updateMeters(); updatePlayButton(); }
@@ -1528,6 +1529,7 @@ function handleEvent(e) {
       floatText(`연쇄 ${e.chain}!`, c.x, 1.6, c.z, '#c2410c');
       showCombo(e.chain, it ? it.def.name : '');
       audio.sfx('chain', e.chain); if (it) kick(it, 1.2, 1.5);
+      chainCamTo(it);
       break;
     }
     case 'fan': it.asset.idleEnabled = true; it.asset.playGag(); audio.sfx('fan', it.group.position, [0, .6, 1, 1.5][e.power || 2]); kick(it, .4 + .4 * (e.power || 2), 1.2); break;
@@ -1632,7 +1634,7 @@ function setCrisis(on) {
   $('vignette').classList.toggle('on', on);
   if (on !== crisis) audio.duckAmbience(on);
   if (on && !crisis && !slowmo.used && stage?.goal !== 'wake') {
-    slowmo.used = true; slowmo.until = performance.now() + 1500;
+    slowmo.used = true; slowmo.until = performance.now() + 1500; chainCam.endT = 0; camEase = 12;
     focusHalmae(1.35); audio.sfx('heartbeat');
     setTimeout(() => { if (mode === 'play') endCine(); }, 1700);
   }
@@ -1658,6 +1660,102 @@ function tickFlinch(dt) {
   const busy = mode !== 'play';
   halmae.root.position.y = flinch.base.y + (busy ? 0 : flinch.y * .5);
   halmae.root.rotation.x = flinch.base.rx + (busy ? 0 : flinch.r * .1);
+}
+// ── 할매 머리 위 표시 ──
+// 잠잘 때는 Z가 떠오르고, 게이지가 오르면 땀방울이 맺혀 흘러요. 85를 넘으면 이마에 빨간 핏대가 뛰어요.
+// 이모지 대신 캔버스에 직접 그린 그림이에요.
+function markTex(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.lineJoin = g.lineCap = 'round'; g.strokeStyle = '#3a2412'; g.lineWidth = 9;
+  if (kind === 'z') {
+    g.beginPath(); g.moveTo(22, 20); g.lineTo(106, 20); g.lineTo(106, 38); g.lineTo(52, 90); g.lineTo(108, 90); g.lineTo(108, 110); g.lineTo(20, 110); g.lineTo(20, 92); g.lineTo(74, 40); g.lineTo(22, 40); g.closePath();
+    g.fillStyle = '#d9efff'; g.fill(); g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.beginPath(); g.moveTo(30, 29); g.lineTo(96, 29); g.stroke();
+  } else if (kind === 'sweat') {
+    g.beginPath(); g.moveTo(64, 10); g.bezierCurveTo(80, 44, 102, 64, 102, 84); g.arc(64, 84, 38, 0, Math.PI); g.bezierCurveTo(26, 64, 48, 44, 64, 10); g.closePath();
+    g.fillStyle = '#7cc8ff'; g.fill(); g.stroke();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(50, 82, 8, 14, -.3, 0, 7); g.fill();
+  } else { // 핏대: 네 갈래로 꺾인 빨간 표시
+    g.lineWidth = 22; g.strokeStyle = '#3a2412';
+    const arms = () => { for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { g.beginPath(); g.moveTo(64 + sx * 14, 64 + sy * 44); g.quadraticCurveTo(64 + sx * 14, 64 + sy * 14, 64 + sx * 44, 64 + sy * 14); g.stroke(); } };
+    arms(); g.lineWidth = 11; g.strokeStyle = '#e23b3b'; arms();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const MARK_TEX = {};
+const mood = { list: [], zT: 0, sweatT: 0, vein: null, head: new THREE.Vector3() };
+function spawnMark(kind, size, life, vel, off = [0, 0, 0], grav = 0) {
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: MARK_TEX[kind] ??= markTex(kind), transparent: true, depthTest: false, depthWrite: false }));
+  m.renderOrder = 6; m.scale.setScalar(size);
+  m.position.copy(mood.head).add(new THREE.Vector3(...off)); scene.add(m);
+  mood.list.push({ m, t: 0, life, vel: new THREE.Vector3(...vel), grav, size, kind, phase: Math.random() * 6 });
+}
+function clearMood() { for (const k of mood.list) { scene.remove(k.m); k.m.material.dispose(); } mood.list.length = 0; if (mood.vein) mood.vein.visible = false; }
+function sweatBurst(n) { for (let i = 0; i < n; i++) { const sd = i % 2 ? 1 : -1; spawnMark('sweat', .13 + Math.random() * .06, 1.1, [sd * (.5 + Math.random() * .6), .9 + Math.random() * .6, (Math.random() - .5) * .4], [sd * .18, .22, 0], 3.2); } }
+function tickMood(dt) {
+  const live = halmae && !cut.on && (mode === 'edit' || mode === 'play');
+  if (halmae) { halmae.bones.head.getWorldPosition(mood.head); mood.head.y += .18; }
+  const g = mode === 'play' && sim ? sim.gauge : 0;
+  if (live) {
+    mood.zT -= dt;
+    if (g < 30 && mood.zT <= 0) { mood.zT = g < 10 ? 1.1 : 1.7; spawnMark('z', .22, 2.4, [.12, .32, .05], [.12, .12, 0]); }
+    mood.sweatT -= dt;
+    if (g >= 30 && mood.sweatT <= 0) {
+      mood.sweatT = g >= 85 ? .22 : g >= 60 ? .5 : 1.2;
+      const sd = Math.random() < .5 ? -1 : 1, big = g >= 60 ? .17 : .12;
+      spawnMark('sweat', big, 1.2, [sd * .15, .35, 0], [sd * (.12 + Math.random() * .08), .16 + Math.random() * .06, .04], 1.6);
+    }
+  }
+  const showVein = live && g >= 85 && g < 99.95;
+  if (showVein && !mood.vein) { mood.vein = new THREE.Sprite(new THREE.SpriteMaterial({ map: MARK_TEX.vein ??= markTex('vein'), transparent: true, depthTest: false, depthWrite: false })); mood.vein.renderOrder = 6; mood.vein.layers.set(1); scene.add(mood.vein); }
+  if (mood.vein) {
+    mood.vein.visible = showVein;
+    if (showVein) { const p = performance.now() / 1000; mood.vein.position.copy(mood.head).add(new THREE.Vector3(-.12, .14, .05)); mood.vein.scale.setScalar(.17 * (1 + .22 * Math.max(0, Math.sin(p * 14)))); }
+  }
+  for (let i = mood.list.length - 1; i >= 0; i--) {
+    const k = mood.list[i]; k.t += dt;
+    k.vel.y -= k.grav * dt; k.m.position.addScaledVector(k.vel, dt);
+    if (k.kind === 'z') { k.m.position.x += Math.sin(k.t * 3 + k.phase) * .003; k.m.scale.setScalar(k.size * (1 + k.t * .55)); k.m.material.rotation = Math.sin(k.t * 2 + k.phase) * .25; }
+    else k.m.scale.set(k.size * (1 - k.t * .2), k.size * (1 + k.t * .25), 1);
+    k.m.material.opacity = Math.min(1, k.t * 6, (k.life - k.t) * 3);
+    if (k.t >= k.life) { scene.remove(k.m); k.m.material.dispose(); mood.list.splice(i, 1); }
+  }
+}
+
+// ── 아슬아슬! ──
+// 게이지가 85를 넘었다가 0.45초 동안 더 오르지 않으면, 잠깐 느려지며 "아슬아슬!" 도장이 찍혀요. 판마다 한 번이에요.
+const near = { peak: 0, lastRise: 0, shown: false };
+function tickNearMiss() {
+  if (mode !== 'play' || !sim || sim.result || stage?.goal === 'wake') return;
+  const g = sim.gauge;
+  if (g > near.peak + .01) { near.peak = g; near.lastRise = sim.t; }
+  if (near.shown || near.peak < 85 || g >= 99.95 || sim.t - near.lastRise < .45) return;
+  near.shown = true;
+  slowmo.until = performance.now() + 1200;
+  const el = $('nearmiss'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  clearTimeout(tickNearMiss.t); tickNearMiss.t = setTimeout(() => el.classList.remove('on'), 1500);
+  audio.sfx('phew'); sweatBurst(7); doFlinch(.5); pipZoom(1800);
+  chainCam.endT = 0; focusHalmae(1.5);
+  setTimeout(() => { if (mode === 'play' && !crisis) endCine(); }, 1500);
+}
+
+// ── 연쇄 카메라 ──
+// 연쇄가 이어지면 카메라가 방금 움직인 소품 쪽으로 부드럽게 따라가요. 1.4초 동안 다음 연쇄가 없으면 원래 시점으로 돌아와요.
+const chainCam = { last: 0, endT: 0 };
+function chainCamTo(it) {
+  if (!it || cut.on || crisis || mode !== 'play') return;
+  const now = sim ? sim.t : 0; // 시뮬레이션 시각 기준이라 느린 기기나 슬로모션에서도 박자가 같아요
+  chainCam.endT = now + 1.4;
+  if (chainCam.last && now - chainCam.last < .35) return;
+  chainCam.last = now; camEase = 4.5;
+  const p = it.group.position.clone(); p.y += .3;
+  if (halmae) p.lerp(mood.head, .25); // 할매도 화면 안에 남게 조금 당겨요
+  focusAt(p, 1.3);
+}
+function tickChainCam() {
+  if (!chainCam.endT || !sim || sim.t < chainCam.endT) return;
+  chainCam.endT = 0; if (!crisis) endCine();
+  setTimeout(() => { if (!chainCam.endT) camEase = 12; }, 900);
 }
 let pipZoomT = 0;
 function pipZoom(ms) {
@@ -1901,13 +1999,14 @@ function frame() {
     while (sim.processed < sim.events.length) handleEvent(sim.events[sim.processed++]);
     syncBodies();
     updateMeters();
+    tickNearMiss(); tickChainCam();
   } else if (mode === 'result' && sim) {
     while (sim.processed < sim.events.length) handleEvent(sim.events[sim.processed++]);
   }
   const adt = dt * (mode === 'play' ? speed * (performance.now() < slowmo.until ? .3 : 1) : 1);
   for (const it of items) it.asset.update(adt);
   for (const v of buildingVis) { v.asset.update?.(adt, performance.now() / 1000); if (v.stream.visible) { v.stream.material.opacity = .75 + Math.sin(performance.now() / 50) * .1; if (!sim || (mode === 'play' && sim.t > v.flowEnd)) v.stream.visible = false; else if (Math.random() < .3) puff(v.target.x, .05, v.target.z, '#bfe3f7', 2, .5, .4); } }
-  tickJiggles(dt); tickFlinch(dt);
+  tickJiggles(dt); tickFlinch(dt); tickMood(dt);
   for (const it of items) if (it.blob) { const p = it.group.position, k = Math.max(.25, 1 - p.y * .5); it.blob.position.set(p.x, .007, p.z); it.blob.scale.set(it.blobR * 2.3 * (2 - k), it.blobR * 2.3 * (2 - k), 1); it.blob.material.opacity = .5 * k; it.blob.visible = it.group.visible; }
   if (missionFx.children.length) tickMission(dt, performance.now());
   gizmo.visible = !!selected && mode === 'edit' && !(drag && drag.item);
