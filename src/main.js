@@ -8,6 +8,7 @@ import { STAGES, CHAPTERS, COMING, YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE, L
 import * as A from './assets.js';
 import * as audio from './audio.js';
 import { THEMES, THEME_ORDER, DEFAULT_THEME } from './themes.js';
+import { ICONS } from './icons.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -171,6 +172,7 @@ const PIP_MOODS = [[99.95, '깼다!', 'wake'], [90, '부글부글', 'hot'], [60,
 function setPip(on) {
   pip.on = on; const el = pip.el ??= $('facecam');
   el.classList.toggle('on', on);
+  if (!on) { el.classList.remove('zoom'); clearTimeout(pipZoomT); }
   if (on) { placeFaceCam(); audio.sfx('rec'); }
 }
 function updatePip(g) {
@@ -182,7 +184,7 @@ function renderPip(t) {
   const r = pip.el.getBoundingClientRect(), b = 4;
   const x = r.left + b, y = innerHeight - r.bottom + b, w = r.width - b * 2, h = r.height - b * 2;
   if (w < 20) return;
-  aimFaceCam(1.3, w / h, t, .17);
+  aimFaceCam(pip.el.classList.contains('zoom') ? 1.0 : 1.3, w / h, t, .17);
   renderer.setScissorTest(true); renderer.setScissor(x, y, w, h); renderer.setViewport(x, y, w, h);
   renderer.render(scene, faceCam);
   renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
@@ -743,6 +745,7 @@ function layHalmae(h) {
   const head2 = h.bones.head.getWorldPosition(new THREE.Vector3());
   h.root.position.set(HALMAE_HEAD.x - head2.x + .05, PYEONGSANG.h + .055, HALMAE_HEAD.z - head2.z); // 요 두께만큼 올려요
   h.nap();
+  flinch.base = { y: h.root.position.y, rx: h.root.rotation.x }; flinch.y = flinch.vy = flinch.r = flinch.vr = 0;
   // 벗어 둔 밀짚모자는 발치에 개킨 이불 위에 올려 둬요 (깰 때 여기서 머리로 날아가요).
   const restAt = (obj, x, y, z) => { if (!obj || !obj.userData.rest) return; const w = new THREE.Vector3(x, y, z); obj.position.copy(obj.parent.worldToLocal(w.clone())); obj.userData.rest.w.copy(w); };
   if (h.parts.hat) { // 머리에 쓸 때와 같은 크기로 맞춰요
@@ -770,7 +773,7 @@ function overlayFor(type, pl) {
   // 편집할 때 소품이 하는 일을 바닥에 보여 줘요.
   const g = new THREE.Group();
   const add = (geo, color, opacity = .2) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.y = .02; m.renderOrder = 2; g.add(m); return m; };
-  const R = TUNE.windRange, half = Math.acos(TUNE.windCos);
+  const R = type === 'fan' ? TUNE.fanPower[pl?.power || 2].range : TUNE.windRange, half = Math.acos(TUNE.windCos);
   switch (type) {
     case 'fan': {
       if (pl && pl.opt === 'swing') { add(new THREE.CircleGeometry(R, 40, -Math.PI / 2 - half - Math.PI / 4, (half + Math.PI / 4) * 2), '#38bdf8', .13); add(new THREE.CircleGeometry(R, 24, -Math.PI / 2 - half, half * 2), '#38bdf8', .14); }
@@ -855,10 +858,25 @@ function handsUsed(except) { return items.filter(i => i !== except && !i.fixed &
 
 function applyPose(it) {
   const { pl } = it;
-  it.group.position.set(pl.x, 0, pl.z);
+  it.group.position.set(pl.x, pl.y || 0, pl.z);
   it.group.rotation.set(0, yawOf(pl.rot), 0);
+  if (it === selected) placeGizmo(it);
 }
+// ── 쌓기: 받침(호족반, 장독, 밥솥) 위에 작은 물건(고무신, 도시락, 놋주발, 밥솥)을 올려요 ──
+function baseUnder(it, x, z) {
+  if (!it.def.stackable) return null;
+  let best = null, bd = TUNE.stackRadius;
+  for (const b of items) {
+    if (b === it || !b.def.top || (b.pl.y || 0) > 0) continue;
+    const d = Math.hypot(b.pl.x - x, b.pl.z - z);
+    if (d < bd && !items.some(o => o !== it && o !== b && (o.pl.y || 0) > 0 && Math.hypot(o.pl.x - b.pl.x, o.pl.z - b.pl.z) < .05)) { best = b; bd = d; }
+  }
+  return best;
+}
+const ridersOf = b => b.def.top ? items.filter(o => o !== b && (o.pl.y || 0) > 0 && Math.hypot(o.pl.x - b.pl.x, o.pl.z - b.pl.z) < .05) : [];
+const stackedPair = (a, b) => { const [up, dn] = (a.y || 0) > 0 ? [a, b] : [b, a]; return (up.y || 0) > 0 && !(dn.y || 0) && PROPS[dn.type].top && Math.hypot(up.x - dn.x, up.z - dn.z) < .05; };
 function removeItem(it) {
+  for (const r of ridersOf(it)) { r.pl.y = 0; applyPose(r); }
   scene.remove(it.group);
   if (it.blob) { world.remove(it.blob); it.blob.material.dispose(); it.blob.geometry.dispose(); }
   if (it.flyer) scene.remove(it.flyer);
@@ -882,7 +900,7 @@ function canPlace(pl, ignore) {
     if (x - r < YARD.minX - .3 || x + r > YARD.maxX + .3 || z < YARD.minZ - .15 || z > YARD.maxZ + .1) return false;
     for (const [bx, bz, hx, hz] of staticBlocks()) if (Math.abs(x - bx) < hx + r * .8 && Math.abs(z - bz) < hz + r * .8) return false;
     for (const it of items) {
-      if (it === ignore) continue;
+      if (it === ignore || stackedPair(pl, it.pl) || (drag?.riders || []).includes(it)) continue;
       for (const [ox, oz, or] of footprintCircles(it.pl)) if (Math.hypot(x - ox, z - oz) < (r + or) * .82) return false;
     }
   }
@@ -951,7 +969,7 @@ async function buildBuilding(bd, i) {
 }
 function resetBuildings() { for (const v of buildingVis) { v.stream.visible = false; v.flowEnd = 0; v.overlay.visible = true; } }
 function saveLayout() {
-  const list = items.filter(i => !i.fixed).map(i => ({ type: i.pl.type, x: +i.pl.x.toFixed(3), z: +i.pl.z.toFixed(3), rot: i.pl.rot, opt: i.pl.opt, throwPower: i.pl.throwPower || 0, throwAt: i.pl.throwAt || 0 }));
+  const list = items.filter(i => !i.fixed).map(i => ({ type: i.pl.type, x: +i.pl.x.toFixed(3), z: +i.pl.z.toFixed(3), y: i.pl.y || 0, power: i.pl.power, rot: i.pl.rot, opt: i.pl.opt, throwPower: i.pl.throwPower || 0, throwAt: i.pl.throwAt || 0 }));
   try { localStorage.setItem('gw-layout-' + stage.id, JSON.stringify(list)); } catch { /* 무시 */ }
 }
 // ── 색 테마 (컬러칩) ──
@@ -1062,6 +1080,41 @@ function hideTip() { $('tip').classList.add('hidden'); }
 
 // ── 고르기·돌리기 ──
 let selected = null;
+// 회전 손잡이: 고른 소품 둘레의 고리와 손잡이 공을 끌면 45도씩 딸깍 맞춰 돌아요(드래그 회전).
+const gizmo = new THREE.Group(); gizmo.visible = false; gizmo.renderOrder = 8; scene.add(gizmo);
+{
+  const m = (geo, color, o = .9) => { const x = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); x.renderOrder = 8; return x; };
+  const ring = m(new THREE.RingGeometry(.9, 1.05, 64), '#ffffff', .9); ring.rotation.x = -Math.PI / 2; gizmo.add(ring);
+  const glow = m(new THREE.RingGeometry(.9, 1.06, 64), '#ffd23f', .0); glow.rotation.x = -Math.PI / 2; gizmo.add(glow); gizmo.userData.glow = glow;
+  for (let i = 0; i < 8; i++) { const t = m(new THREE.CircleGeometry(.07, 12), '#2d2a22', .7); t.rotation.x = -Math.PI / 2; t.position.set(Math.sin(i * Math.PI / 4), 0, Math.cos(i * Math.PI / 4)); gizmo.add(t); }
+  const arc = m(new THREE.RingGeometry(.94, 1.02, 24, 1, Math.PI / 2 - .35, .7), '#ffd23f', .95); arc.rotation.x = -Math.PI / 2; gizmo.add(arc);
+  const knob = new THREE.Group(); knob.position.set(0, 0, 1); gizmo.add(knob); gizmo.userData.knob = knob;
+  const kb = m(new THREE.CircleGeometry(.22, 24), '#ffd23f', 1); kb.rotation.x = -Math.PI / 2; knob.add(kb);
+  const kr = m(new THREE.RingGeometry(.22, .27, 24), '#7a4a00', 1); kr.rotation.x = -Math.PI / 2; knob.add(kr);
+  for (const sgn of [-1, 1]) { const a = m(new THREE.CircleGeometry(.07, 3), '#7a4a00', 1); a.rotation.x = -Math.PI / 2; a.rotation.z = sgn > 0 ? 0 : Math.PI; a.position.set(sgn * .07, .002, 0); knob.add(a); }
+}
+const gizmoR = it => Math.max(.7, (it.blobR || .3) + .35);
+function placeGizmo(it) {
+  if (!it) return;
+  gizmo.position.set(it.pl.x, (it.pl.y || 0) + .035, it.pl.z);
+  gizmo.scale.setScalar(gizmoR(it)); gizmo.rotation.y = yawOf(it.pl.rot);
+}
+let rotDrag = null;
+function nearGizmo(x, y) {
+  if (!selected || mode !== 'edit' || !gizmo.visible) return false;
+  const p = groundAt(x, y); if (!p) return false;
+  const d = Math.hypot(p.x - selected.pl.x, p.z - selected.pl.z), R = gizmoR(selected);
+  return Math.abs(d - R) < .22;
+}
+function rotDragMove(x, y) {
+  const p = groundAt(x, y); if (!p || !selected) return;
+  const ang = Math.atan2(p.x - selected.pl.x, p.z - selected.pl.z);
+  const r = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8;
+  if (r === selected.pl.rot) return;
+  const old = selected.pl.rot; selected.pl.rot = r;
+  if (!canPlace(selected.pl, selected)) { selected.pl.rot = old; return; }
+  applyPose(selected); audio.sfx('rotate'); kick(selected, 0, 1.2);
+}
 function selectItem(it) {
   if (selected) selected.ring.visible = false;
   selected = it && !it.fixed ? it : null;
@@ -1074,6 +1127,9 @@ function selectItem(it) {
   const opt = $('opt-toggle');
   if (d.options && !it.fixed) { opt.classList.remove('hidden'); opt.textContent = (d.options.find(o => o[0] === (it.pl.opt || 'on')) || d.options[0])[1] + ' ⇄'; }
   else opt.classList.add('hidden');
+  const isFan = it.pl.type === 'fan' && !it.fixed;
+  $('fan-power').classList.toggle('hidden', !isFan);
+  if (isFan) { const pw = it.pl.power || 2; $('fan-power').innerHTML = `바람 <b>${WIND_NAMES[pw]}</b> <i class="pw">${'▮'.repeat(pw)}${'▯'.repeat(3 - pw)}</i>`; }
   const canThrow = d.throwable && !it.fixed;
   $('throw-power').classList.toggle('hidden', !canThrow);
   $('throw-time').classList.toggle('hidden', !canThrow || !(it.pl.throwPower | 0));
@@ -1083,7 +1139,7 @@ function selectItem(it) {
     $('throw-time').textContent = `⏱ ${it.pl.throwAt || 0}초에`;
   }
   tools.classList.remove('hidden');
-  if (selected) selected.ring.visible = true;
+  if (selected) { selected.ring.visible = true; placeGizmo(selected); }
 }
 function rotateSelected(dir) {
   if (!selected || mode !== 'edit') return;
@@ -1110,6 +1166,13 @@ $('throw-time').onclick = () => {
   const ts = TUNE.throwTimes, pl = selected.pl;
   pl.throwAt = ts[(ts.indexOf(pl.throwAt || 0) + 1) % ts.length];
   updateArc(selected); selectItem(selected); audio.sfx('click'); saveLayout();
+};
+const WIND_NAMES = ['', '약', '중', '강'];
+$('fan-power').onclick = () => {
+  if (!selected || selected.pl.type !== 'fan') return;
+  selected.pl.power = (selected.pl.power || 2) % 3 + 1;
+  const vis = selected.overlay.visible; selected.overlay.parent.remove(selected.overlay); selected.overlay = overlayFor('fan', selected.pl); selected.overlay.visible = vis; selected.group.add(selected.overlay);
+  kick(selected, .6 * selected.pl.power, 1); selectItem(selected); audio.sfx('rotate'); saveLayout();
 };
 $('opt-toggle').onclick = () => {
   if (!selected) return;
@@ -1141,7 +1204,7 @@ async function startDrawerDrag(e, type) {
   if (mode !== 'edit') { toast('멈춤을 누른 뒤에 놓을 수 있어요'); return; }
   e.preventDefault(); hideTip();
   audio.unlockAudio();
-  const pl = { type, x: 0, z: 1, rot: type === 'fan' ? 4 : 0, opt: PROPS[type].options ? 'on' : undefined };
+  const pl = { type, x: 0, z: 1, y: 0, rot: type === 'fan' ? 4 : 0, opt: PROPS[type].options ? 'on' : undefined, power: type === 'fan' ? 2 : undefined };
   drag = { pl, item: null, fromDrawer: true, pending: true, x: e.clientX, y: e.clientY, id: e.pointerId };
   const it = await makeItem(pl, false);
   if (!drag || drag.pl !== pl) { removeItem(it); return; }
@@ -1159,6 +1222,10 @@ function moveDrag(x, y) {
   it.group.visible = true;
   const off = drag.offset || [0, 0];
   it.pl.x = snap(p.x + off[0]); it.pl.z = snap(p.z + off[1]);
+  const base = baseUnder(it, it.pl.x, it.pl.z);
+  if (base) { it.pl.x = base.pl.x; it.pl.z = base.pl.z; it.pl.y = base.def.top; } else it.pl.y = 0;
+  drag.base = base;
+  for (const r of drag.riders || []) { r.pl.x = it.pl.x; r.pl.z = it.pl.z; applyPose(r); }
   applyPose(it);
   const ok = canPlace(it.pl, it);
   it.ring.visible = true;
@@ -1174,20 +1241,22 @@ function endDrag(cancel) {
   it.ring.children.forEach(m => { m.material = ghostMat; });
   if (cancel || overDrawer(d.y) || !d.ok) {
     if (d.fromDrawer || overDrawer(d.y)) { removeItem(it); if (!d.fromDrawer) audio.sfx('remove'); selectItem(null); }
-    else { Object.assign(it.pl, d.orig); applyPose(it); toast('여기에는 놓을 수 없어요'); }
+    else { Object.assign(it.pl, d.orig); applyPose(it); for (const r of d.riders || []) { r.pl.x = it.pl.x; r.pl.z = it.pl.z; applyPose(r); } toast('여기에는 놓을 수 없어요'); }
     saveLayout();
     return;
   }
-  audio.sfx('place');
+  audio.sfx('place'); if (d.base) { kick(d.base, -1.5, 2); toast(`${d.base.def.name} 위에 올렸어요`); }
   selectItem(it); saveLayout();
 }
 addEventListener('pointermove', e => {
+  if (rotDrag && e.pointerId === rotDrag.id) { rotDragMove(e.clientX, e.clientY); return; }
   if (drag && e.pointerId === drag.id) { if (drag.pending) { drag.x = e.clientX; drag.y = e.clientY; } else moveDrag(e.clientX, e.clientY); }
   if (pinch && pinch.ids.has(e.pointerId)) pinchMove(e);
   if (camPinch && camPinch.ids.has(e.pointerId)) camPinchMove(e);
   else if (camPress && e.pointerId === camPress.id) camPressMove(e);
 });
 addEventListener('pointerup', e => {
+  if (rotDrag && e.pointerId === rotDrag.id) { rotDrag = null; gizmo.userData.glow.material.opacity = 0; canvas.style.cursor = 'default'; saveLayout(); return; }
   if (camPinch && camPinch.ids.has(e.pointerId)) { camPinch = null; camPress = null; return; }
   if (camPress && e.pointerId === camPress.id) {
     const cp = camPress; camPress = null;
@@ -1204,7 +1273,7 @@ addEventListener('pointerup', e => {
   }
   if (drag && e.pointerId === drag.id) endDrag(false);
 });
-addEventListener('pointercancel', () => { endDrag(true); canvasPress = null; pinch = null; camPress = null; camPinch = null; });
+addEventListener('pointercancel', () => { rotDrag = null; endDrag(true); canvasPress = null; pinch = null; camPress = null; camPinch = null; });
 
 // 캔버스에서 소품 집기 / 두 손가락 비틀기
 let canvasPress = null, pinch = null;
@@ -1227,6 +1296,9 @@ canvas.addEventListener('pointerdown', e => {
     }
     return;
   }
+  // 오른쪽 클릭으로 소품을 45도 돌려요(심즈 방식). 빈 곳 오른쪽 끌기는 화면 옮기기예요.
+  if (e.button === 2 && mode === 'edit') { const r = itemAt(e.clientX, e.clientY); if (r && !r.fixed) { if (r !== selected) selectItem(r); rotateSelected(-1); return; } }
+  if (e.button === 0 && nearGizmo(e.clientX, e.clientY)) { rotDrag = { id: e.pointerId }; canvas.style.cursor = 'grabbing'; gizmo.userData.glow.material.opacity = .5; return; }
   const panBtn = e.button === 2 || e.button === 1 || e.shiftKey;
   const it = mode === 'edit' && !panBtn ? itemAt(e.clientX, e.clientY) : null;
   if (it) { canvasPress = { id: e.pointerId, item: it, x: e.clientX, y: e.clientY, moved: false }; return; }
@@ -1261,12 +1333,13 @@ canvas.addEventListener('pointermove', e => {
     if (it && !it.fixed) {
       selectItem(it);
       const p = groundAt(canvasPress.x, canvasPress.y) || new THREE.Vector3(it.pl.x, 0, it.pl.z);
-      drag = { pl: it.pl, item: it, fromDrawer: false, id: e.pointerId, orig: { ...it.pl }, offset: [it.pl.x - p.x, it.pl.z - p.z], x: e.clientX, y: e.clientY };
+      drag = { pl: it.pl, item: it, fromDrawer: false, id: e.pointerId, orig: { ...it.pl }, offset: [it.pl.x - p.x, it.pl.z - p.z], x: e.clientX, y: e.clientY, riders: ridersOf(it) };
     } else if (it?.fixed) toast(it.def.name + '은(는) 움직일 수 없어요');
   }
   if (!drag && !canvasPress && e.pointerType === 'mouse' && mode === 'edit') {
-    const it = itemAt(e.clientX, e.clientY);
-    canvas.style.cursor = it ? (it.fixed ? 'help' : 'grab') : 'default';
+    const it = itemAt(e.clientX, e.clientY), ng = nearGizmo(e.clientX, e.clientY);
+    canvas.style.cursor = ng ? 'grab' : it ? (it.fixed ? 'help' : 'grab') : 'default';
+    gizmo.userData.glow.material.opacity = ng ? .3 : 0;
   }
 });
 function pinchMove(e) {
@@ -1295,6 +1368,8 @@ addEventListener('keydown', e => {
   if (e.target.closest?.('input,textarea')) return;
   if (e.code === 'Space' && !$('hud').classList.contains('hidden') && $('result').classList.contains('hidden')) { e.preventDefault(); togglePlay(); }
   if ((e.key === 'r' || e.key === 'R') && selected) rotateSelected(e.shiftKey ? 1 : -1);
+  if (e.key === ',' && selected) rotateSelected(1);
+  if (e.key === '.' && selected) rotateSelected(-1);
   if ((e.key === 'Delete' || e.key === 'Backspace') && selected && mode === 'edit') $('sel-remove').click();
   if (e.key === 'Escape') selectItem(null);
   if (e.key === 'q' || e.key === 'Q') $('cam-left').click();
@@ -1455,7 +1530,7 @@ function handleEvent(e) {
       audio.sfx('chain', e.chain); if (it) kick(it, 1.2, 1.5);
       break;
     }
-    case 'fan': it.asset.idleEnabled = true; it.asset.playGag(); audio.sfx('fan', it.group.position); kick(it, .8, 1.2); break;
+    case 'fan': it.asset.idleEnabled = true; it.asset.playGag(); audio.sfx('fan', it.group.position, [0, .6, 1, 1.5][e.power || 2]); kick(it, .4 + .4 * (e.power || 2), 1.2); break;
     case 'release': it.flyer = makeFlyer(it); it.asset.idleEnabled = false; audio.sfx('release', it.group.position); break;
     case 'cover': { const tgt = e.target === 'halmae' ? null : itemById(e.targetId); const p = tgt ? tgt.group.position : new THREE.Vector3(HALMAE_HEAD.x, 0, HALMAE_HEAD.z); floatText(e.target === 'halmae' ? '할매 얼굴에 덮음!' : e.by === 'darai' ? '다라이 속: 소리 0' : '덮음! 소리 절반', p.x, 1.2, p.z, '#2f6b4f'); audio.sfx('cover'); break; }
     case 'hop': audio.sfx('hop', it?.group.position); kick(it, -3.2, 0); if (it) puff(it.group.position.x, .05, it.group.position.z, '#e2d2ae', 6, .7, .5); break;
@@ -1566,9 +1641,36 @@ function setCrisis(on) {
 }
 
 function pick(list, n) { return list[n % list.length]; }
+// 할매 움찔: 소리가 클수록 몸이 더 크게 들썩이고 비틀려요. 크게 움찔하면 얼굴 캠이 커지며 바짝 다가가요.
+const flinch = { y: 0, vy: 0, r: 0, vr: 0, base: null, side: 1 };
+function doFlinch(s) {
+  if (!halmae || !flinch.base) return;
+  flinch.vy += 1.1 + 1.6 * s; flinch.side = -flinch.side; flinch.vr += flinch.side * (4 + 9 * s);
+  if (s > .15) { const h = HALMAE_HEAD; floatText(s > .55 ? '움찔!!' : '움찔', h.x, 1.15 + s * .3, h.z, s > .55 ? '#d6342c' : '#b45309'); }
+}
+function tickFlinch(dt) {
+  if (!halmae || !flinch.base) return;
+  const h = Math.min(dt, 1 / 30);
+  flinch.vy += (-9.8 * 3) * h * (flinch.y > 0 ? 1 : 0) - flinch.y * 120 * h * (flinch.y < 0 ? 1 : 0); flinch.y += flinch.vy * h;
+  if (flinch.y < 0) { flinch.y = 0; flinch.vy = Math.abs(flinch.vy) > .6 ? -flinch.vy * .25 : 0; }
+  flinch.vr += (-180 * flinch.r - 9 * flinch.vr) * h; flinch.r += flinch.vr * h;
+  if (flinch.y === 0 && Math.abs(flinch.r) + Math.abs(flinch.vr) < 1e-3) { flinch.r = flinch.vr = 0; }
+  const busy = mode !== 'play';
+  halmae.root.position.y = flinch.base.y + (busy ? 0 : flinch.y * .5);
+  halmae.root.rotation.x = flinch.base.rx + (busy ? 0 : flinch.r * .1);
+}
+let pipZoomT = 0;
+function pipZoom(ms) {
+  if (!pip.on) return;
+  const el = pip.el;
+  if (!el.classList.contains('zoom')) { el.classList.add('zoom'); audio.sfx('rec'); requestAnimationFrame(placeFaceCam); }
+  clearTimeout(pipZoomT); pipZoomT = setTimeout(() => el.classList.remove('zoom'), ms);
+}
 function halmaeReact(e) {
   const g = e.gauge, rs = reactState;
   if (g >= 99.95) return;
+  if (e.amount >= 1.5) doFlinch(Math.min(1, e.amount / 25));
+  if (e.amount >= 12 || g >= 60) pipZoom(g >= 85 ? 2600 : 1700);
   const now = sim.t;
   const lvl = g >= 90 ? 3 : g >= 60 ? 2 : g >= 30 ? 1 : 0;
   if (lvl === 0) return;
@@ -1715,7 +1817,7 @@ function showSelect() {
     b.className = `stage-btn st-${s.id}${locked ? ' locked' : ''}${fresh ? ' fresh' : ''}${got.length === 3 ? ' perfect' : ''}`;
     b.style.setProperty('--i', shown.indexOf(s));
     b.disabled = locked;
-    b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon">${locked ? '🔒' : g.icon}</i>${s.sunset ? '<i class="st-sun"></i>' : ''}${s.rainAt ? '<i class="st-rain"></i>' : ''}</span>`
+    b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon">${locked ? ICONS.lock : ICONS[s.goal] || ICONS.basket}</i>${s.sunset ? '<i class="st-sun"></i>' : ''}${s.rainAt ? '<i class="st-rain"></i>' : ''}</span>`
       + `<span class="st-num">${s.id}</span>${fresh ? '<span class="st-new">도전!</span>' : ''}`
       + `<span class="st-body"><b>${s.name}</b><em class="st-goal">${locked ? '앞 판을 깨면 열려요' : g.goal}</em><small>${locked ? '' : s.brief}</small></span>`
       + `<span class="s">${[1, 2, 3].map(n => `<i class="${got.includes(n) ? 'on' : ''}">★</i>`).join('')}</span>`;
@@ -1726,7 +1828,7 @@ function showSelect() {
   for (const s of soon) { // 만드는 중인 판
     const b = document.createElement('button');
     b.className = `stage-btn st-${s.id} locked soon`; b.disabled = true; b.style.setProperty('--i', shown.length + soon.indexOf(s));
-    b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon">🚧</i></span><span class="st-num">${s.id}</span>`
+    b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon dim">${ICONS[s.goal] || ICONS.soon}</i><i class="st-soon">${ICONS.soon}</i></span><span class="st-num">${s.id}</span>`
       + `<span class="st-body"><b>${s.name}</b><em class="st-goal">만드는 중이에요</em><small></small></span><span class="s"><i>★</i><i>★</i><i>★</i></span>`;
     list.appendChild(b);
   }
@@ -1805,9 +1907,11 @@ function frame() {
   const adt = dt * (mode === 'play' ? speed * (performance.now() < slowmo.until ? .3 : 1) : 1);
   for (const it of items) it.asset.update(adt);
   for (const v of buildingVis) { v.asset.update?.(adt, performance.now() / 1000); if (v.stream.visible) { v.stream.material.opacity = .75 + Math.sin(performance.now() / 50) * .1; if (!sim || (mode === 'play' && sim.t > v.flowEnd)) v.stream.visible = false; else if (Math.random() < .3) puff(v.target.x, .05, v.target.z, '#bfe3f7', 2, .5, .4); } }
-  tickJiggles(dt);
+  tickJiggles(dt); tickFlinch(dt);
   for (const it of items) if (it.blob) { const p = it.group.position, k = Math.max(.25, 1 - p.y * .5); it.blob.position.set(p.x, .007, p.z); it.blob.scale.set(it.blobR * 2.3 * (2 - k), it.blobR * 2.3 * (2 - k), 1); it.blob.material.opacity = .5 * k; it.blob.visible = it.group.visible; }
   if (missionFx.children.length) tickMission(dt, performance.now());
+  gizmo.visible = !!selected && mode === 'edit' && !(drag && drag.item);
+  if (gizmo.visible) { const k = 1 + Math.sin(performance.now() / 220) * .04; gizmo.userData.knob.scale.setScalar(rotDrag ? 1.25 : k); }
   if (sim && (mode === 'play' || mode === 'result')) for (const e of sim.ents) { // 선풍기 머리는 실제 바람 방향을 따라가요
     if (e.type !== 'fan') continue; const head = items[e.id]?.asset.parts?.head;
     if (head) head.rotation.y = e.mode === 'swing' && e.on ? e.swing * Math.PI / 4 : 0;

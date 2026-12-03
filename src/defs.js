@@ -30,7 +30,7 @@ export const PROPS = {
     name: '검정 고무신', asset: 'gomusin', fn: 'createGomusin', opts: {}, scale: 1.8, throwable: true,
     input: '소리 파동이나 부딪힘을 받으면 뛰어요',
     output: '보는 쪽으로 1 m 높이 깡충 뛰어요. 레버도 눌러요',
-    noise: 3, footprint: [[0, 0, .3]],
+    noise: 3, footprint: [[0, 0, .3]], stackable: true,
   },
   popper: {
     name: '뻥튀기 기계', asset: 'popper', fn: 'createPopper', opts: {},
@@ -48,31 +48,31 @@ export const PROPS = {
     name: '장독대', asset: 'jangdok', fn: 'createJangdok', opts: { proportions: 'metric' },
     input: '진동이나 부딪힘을 받으면 뚜껑이 울려요',
     output: '달그락 소리를 내요. 세게 맞으면 독이 깨져서 바로 실패예요',
-    noise: 10, footprint: [[0, 0, .75]],
+    noise: 10, footprint: [[0, 0, .75]], top: .84,
   },
   dosirak: {
     name: '양은 도시락', asset: 'dosirak', fn: 'createDosirak', opts: {}, scale: 1.8, throwable: true,
     input: '던지거나 무언가에 세게 부딪히면 울려요',
     output: '"깡!" 소리를 내며 맞은 소품을 깨워요',
-    noise: 12, footprint: [[0, 0, .24]],
+    noise: 12, footprint: [[0, 0, .24]], stackable: true,
   },
   bowl: {
     name: '놋주발', asset: 'yugi-setting', fn: 'createYugiSetting', opts: {}, scale: 1.6, throwable: true,
     input: '세게(중·강) 던져서 떨어지면 깨져요',
     output: '"쨍그랑!" 큰 소리. 약하게 던지면 안 깨지고 굴러요',
-    noise: 30, footprint: [[0, 0, .26]],
+    noise: 30, footprint: [[0, 0, .26]], stackable: true,
   },
   cooker: {
     name: '꽃무늬 보온밥솥', asset: 'rice-cooker', fn: 'createRiceCooker', opts: {},
     input: '재생하고 8초가 지나면 저절로 움직여요',
     output: '김이 위로 1.9 m 솟아 가벼운 물체를 띄워요',
-    noise: 15, footprint: [[0, 0, .26]],
+    noise: 15, footprint: [[0, 0, .26]], top: .4, stackable: true,
   },
   hojokban: {
     name: '열두 모 호족반', asset: 'hojokban', fn: 'createHojokban', opts: { proportions: 'reference' }, scale: 1.4,
     input: '물건이 떨어지거나 부딪히면 한쪽 발이 들썩여요',
     output: '부딪힌 물건을 보는 쪽 위로 1 m 넘게 튕겨 올려요',
-    noise: 4, footprint: [[0, 0, .34]],
+    noise: 4, footprint: [[0, 0, .34]], top: .34,
   },
   stove: {
     name: '연탄 화덕', asset: 'yeontan-stove', fn: 'createYeontanStove', opts: {}, scale: 1.3,
@@ -116,6 +116,9 @@ export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangd
 
 export const TUNE = {
   windRange: 3, swingPeriod: 4, windCos: .82, windForce: 7.5, windTop: 2.1,
+  // 선풍기 바람 세기: 1 약, 2 중(기본), 3 강. 힘·거리·소음을 곱해요
+  fanPower: [0, { force: .6, range: 2.2, noise: 3 }, { force: 1, range: 3, noise: 5 }, { force: 1.45, range: 3.8, noise: 8 }],
+  stackRadius: .26, // 받침 위에 올릴 수 있는 중심 거리
   steamDelay: 8, steamTime: 2.5, steamRadius: .45, steamTop: 1.9, steamForce: 9,
   releaseExposure: .15, pantsArea: .3,
   hopUp: 4.3, hopForward: 1.45, hopCooldown: .7,

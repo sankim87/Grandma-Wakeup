@@ -106,6 +106,11 @@ h1,h2{margin:0;letter-spacing:.01em}
 .st-art::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-26px;height:48px;border-radius:50%;background:#e4c48f;box-shadow:inset 0 6px 0 rgba(255,255,255,.35)}
 .st-icon{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font-size:46px;font-style:normal;z-index:1;filter:drop-shadow(0 4px 0 rgba(0,0,0,.2));transition:transform .2s}
 .stage-btn:hover .st-icon{transform:translate(-50%,-58%) scale(1.12) rotate(-6deg)}
+.st-icon .gi{display:block;width:64px;height:64px;overflow:visible}
+.stage-btn.fresh .st-icon .gi{animation:giBob 1.6s ease-in-out infinite}
+@keyframes giBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.st-icon.dim{filter:grayscale(1) opacity(.45)}
+.st-soon{position:absolute;right:12%;top:18%;z-index:2;font-style:normal}.st-soon .gi{width:30px;height:30px;display:block}
 .st-sun{position:absolute;right:14px;top:12px;width:28px;height:28px;border-radius:50%;background:#ffe27a;box-shadow:0 0 18px 6px rgba(255,200,90,.7)}
 .st-rain{position:absolute;inset:0;background:repeating-linear-gradient(105deg,transparent 0 9px,rgba(255,255,255,.45) 9px 10px);animation:rain .6s linear infinite}
 @keyframes rain{to{background-position:0 20px}}
@@ -189,6 +194,7 @@ h1,h2{margin:0;letter-spacing:.01em}
 .select-tools button{padding:6px 10px}
 .select-tools .throw{border-color:var(--accent);box-shadow:0 3px 0 var(--accent-d)}
 .select-tools .throw[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent-d)}
+.select-tools .wind{border-color:#38a0e8;box-shadow:0 3px 0 #1d6fa5}.select-tools .wind b{color:#1d6fa5}.select-tools .wind .pw{font-style:normal;letter-spacing:-1px;color:#38a0e8;margin-left:3px}
 .select-tools p{flex-basis:100%;margin:2px 0 0;font-size:13px;color:var(--muted);text-align:center;line-height:1.45}
 
 /* 시점 단추 */
@@ -283,6 +289,10 @@ h1,h2{margin:0;letter-spacing:.01em}
 .facecam[data-mood=hot] .fc-noise,.facecam[data-mood=wake] .fc-noise{opacity:1;animation:fcNoise .25s steps(3) infinite}
 @keyframes recBlink{50%{opacity:0}}
 @keyframes fcBeat{0%,100%{transform:scale(1)}30%{transform:scale(1.045)}}
+.facecam{transition:opacity .25s,transform .28s cubic-bezier(.2,1.4,.4,1),box-shadow .2s,border-color .25s}
+.facecam.zoom{transform:scale(1.75);box-shadow:0 0 0 4px rgba(255,59,48,.55),0 14px 40px rgba(0,0,0,.45);z-index:6;animation:none}
+.facecam.zoom::after{content:'!!';position:absolute;right:8px;top:24px;font:900 26px/1 var(--display);color:#fff;background:#ff3b30;border-radius:999px;padding:4px 9px;box-shadow:0 3px 0 #a3150c;animation:pop .3s}
+.facecam.zoom .fc-noise{opacity:.6;animation:fcNoise .2s steps(3) infinite}
 @keyframes fcNoise{0%{background-position:0 0}100%{background-position:0 15px}}
 @keyframes pop{0%{transform:scale(1.4)}100%{transform:scale(1)}}
 
@@ -368,7 +378,7 @@ body.cutting #hud>*{opacity:0!important;pointer-events:none!important}
   .intro-foot{bottom:6px}.intro-foot .small{padding:4px 10px;font-size:12px}
   .select-card h1{font-size:26px}.sel-sub{display:none}.star-total{font-size:16px;padding:4px 10px}
   .stage-list{gap:8px}.stage-btn:nth-child(even){margin-top:14px}
-  .st-art{height:56px}.st-icon{font-size:30px}.st-num{top:38px;width:30px;height:30px;font-size:16px}
+  .st-art{height:56px}.st-icon{font-size:30px}.st-icon .gi{width:40px;height:40px}.st-soon .gi{width:20px;height:20px}.st-num{top:38px;width:30px;height:30px;font-size:16px}
   .st-body{padding:18px 6px 4px}.st-body b{font-size:15px}.st-body small{display:none}.st-goal{font-size:11px}
   .stage-btn{padding-bottom:6px}.stage-btn .s i{font-size:16px}
   .trail{margin-bottom:8px}

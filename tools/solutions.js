@@ -58,5 +58,9 @@ export const SOLUTIONS = {
     { name: '선풍기 두 대로 몸빼를 장작 옆으로 돌려 주전자 덮기 (소리 절반)', props: [
       { type: 'fan', x: -2.7, z: 1.8, rot: 3, opt: 'on' },
       { type: 'fan', x: -2.0, z: -.8, rot: 2, opt: 'on' }] },
+    { name: '놋주발을 호족반 위에 올리고 도시락으로 상을 침 → 시소처럼 놋주발이 튐 → 펌프 손잡이 (쌓기)', props: [
+      { type: 'hojokban', x: -3.4, z: -.45, rot: 4 },
+      { type: 'bowl', x: -3.4, z: -.45, y: .34, rot: 0 },
+      { type: 'dosirak', x: -1.6, z: -.45, rot: 6, throwPower: 1, throwAt: 0 }] },
   ],
 };

@@ -90,9 +90,9 @@ export const STAGES = [
 export const CHAPTERS = { 1: '1장 마당 낮잠', 2: '2장 뒤뜰과 대문' };
 // 아직 만들지 않은 판. 낮잠 지도에 잠긴 카드로 미리 보여 줘요.
 export const COMING = [
-  { id: 7, chapter: 2, name: '할매 금가락지' },
-  { id: 8, chapter: 2, name: '철수의 장난' },
-  { id: 9, chapter: 2, name: '할배 자장가' },
+  { id: 7, chapter: 2, name: '할매 금가락지', goal: 'find' },
+  { id: 8, chapter: 2, name: '철수의 장난', goal: 'sabotage' },
+  { id: 9, chapter: 2, name: '할배 자장가', goal: 'melody' },
 ];
 
 export const LINES = {
