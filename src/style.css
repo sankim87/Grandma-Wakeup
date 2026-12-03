@@ -471,7 +471,7 @@ body.playing #select-tools{display:none}
 .face{width:42px;height:42px;border-radius:50%;background-color:#efe2cf;background-repeat:no-repeat;border:2px solid var(--panel-line);box-shadow:0 2px 0 rgba(0,0,0,.18);overflow:hidden}
 .face.photo{background-size:var(--fs) auto;background-position:var(--fx) var(--fy)}
 .face.photo .gface{display:none}
-.select-tools{bottom:128px;padding:4px 6px;gap:4px;flex-wrap:nowrap;border-radius:999px;max-width:calc(100% - 16px)}
+.select-tools{bottom:calc(var(--bottom-h, 118px) + 10px);padding:4px 6px;gap:4px;flex-wrap:nowrap;border-radius:999px;max-width:calc(100% - 16px)}
 .select-tools span{font-size:14px;padding:0 6px 0 8px;white-space:nowrap}
 .select-tools button{padding:3px 9px;font-size:13px;min-height:30px;white-space:nowrap}
 #rot-left,#rot-right,#sel-info-btn,#sel-remove{min-width:32px;width:32px;height:30px;padding:0;display:inline-grid;place-items:center}
@@ -481,14 +481,14 @@ body.playing #select-tools{display:none}
 #sel-info-btn[aria-pressed="true"]{background:var(--gold);color:#3a2412}
 .facecam{width:200px;height:150px}
 body.playing .meters{opacity:.92}
-@media (max-height:500px){.select-tools{bottom:96px}.face{width:34px;height:34px}.brief{max-width:280px}}
+@media (max-height:500px){.select-tools{bottom:calc(var(--bottom-h, 88px) + 8px)}.face{width:34px;height:34px}.brief{max-width:280px}}
 
 /* 9판 악보 칸 */
-.score{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:4px;padding:5px 8px;background:var(--panel);border:2px solid var(--panel-line);border-radius:999px;box-shadow:0 3px 0 var(--panel-shadow);pointer-events:none;z-index:3}
-.score span{min-width:52px;text-align:center;font:14px/1.6 var(--display);color:var(--muted);border-radius:999px;padding:0 8px;background:rgba(0,0,0,.18);transition:background .2s,color .2s,transform .2s}
-.score span.on{background:var(--gold);color:#3a2412;transform:scale(1.08)}
-.score.reset{animation:jitter .14s 3}
-.score.done span{background:#34d399;color:#063}
+.melody{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:4px;padding:5px 8px;background:var(--panel);border:2px solid var(--panel-line);border-radius:999px;box-shadow:0 3px 0 var(--panel-shadow);pointer-events:none;z-index:3}
+.melody span{min-width:52px;text-align:center;font:14px/1.6 var(--display);color:var(--muted);border-radius:999px;padding:0 8px;background:rgba(0,0,0,.18);transition:background .2s,color .2s,transform .2s}
+.melody span.on{background:var(--gold);color:#3a2412;transform:scale(1.08)}
+.melody.reset{animation:jitter .14s 3}
+.melody.done span{background:#34d399;color:#063}
 /* 숨죽임 연출 */
 .tension{position:absolute;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,transparent 45%,rgba(20,10,0,.55) 100%)}
 .tension i{position:absolute;left:0;right:0;height:9vh;background:#140c06;transition:transform .35s cubic-bezier(.3,1,.4,1)}
@@ -504,3 +504,10 @@ body.tense #hud .top{opacity:.25;transition:opacity .2s}
 @keyframes stampIn{0%{opacity:0;transform:rotate(-6deg) scale(2.4)}70%{opacity:1;transform:rotate(-6deg) scale(.92)}100%{opacity:1;transform:rotate(-6deg) scale(1)}}
 .st-wacky{position:absolute;left:-6px;top:-10px;z-index:3;font:12px/1 var(--display);color:#c0392b;background:#fff7ed;border:2px solid #c0392b;border-radius:6px;padding:3px 6px;transform:rotate(-8deg)}
 @media (max-height:520px){.wacky-stamp{margin:0 auto 2px;padding:3px 10px}.wacky-stamp b{font-size:16px}}
+/* 13차: 좁은 가로 화면(가로 760px 미만)에서는 악보 칸이 안내판·게이지와 겹쳐요. 편집 중엔 숨기고, 재생 중엔 서랍이 내려간 아래쪽 가운데에 둬요 */
+@media (max-width:760px){.melody{display:none}body.playing .melody:not(.hidden){display:flex;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));left:42%}.melody span{min-width:40px;font-size:12px;padding:0 6px}}
+/* 13차: 한글 이름이 낱말 중간에서 끊기지 않게 해요(빨간 고무 다/라이 → 빨간 고무/다라이) */
+.card span,.bubble p,.brief p,.select-tools p,.result-card,.toast{word-break:keep-all;overflow-wrap:anywhere}
+/* 13차: 가로 모바일에서 얼굴 캠이 마당의 40%를 가렸어요. 작게 두고, 움찔 확대도 1.35배까지만 해요 */
+.facecam{transform-origin:100% 100%}
+@media (max-height:520px){.facecam{width:150px;height:112px;right:8px;bottom:calc(var(--bottom-h, 88px) + 8px)}.facecam.zoom{transform:scale(1.35)}body.playing .facecam{bottom:74px}}

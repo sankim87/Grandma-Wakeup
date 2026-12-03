@@ -1178,6 +1178,8 @@ function startClues() {
   let i = 0;
   clueTimer = setInterval(() => { if (mode === 'edit' && !cut.on && halmae && stage.answer) halmae.say(clueLines()[i++ % 3], false); }, 4200);
 }
+// 아래 서랍 높이를 CSS 변수로 알려 줘요. 소품 고르기 알약이 서랍 바로 위에 붙어요(해상도마다 서랍 높이가 달라요).
+{ const bot = document.querySelector('#hud .bottom'); if (bot && 'ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--bottom-h', Math.round(bot.getBoundingClientRect().height) + 'px')).observe(bot); }
 function renderHud() {
   $('stage-name').textContent = `${stage.id}. ${stage.name}`;
   $('stage-brief').textContent = stage.brief;
