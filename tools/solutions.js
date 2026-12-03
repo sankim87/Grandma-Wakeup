@@ -63,4 +63,15 @@ export const SOLUTIONS = {
       { type: 'bowl', x: -3.4, z: -.45, y: .34, rot: 0 },
       { type: 'dosirak', x: -1.6, z: -.45, rot: 6, throwPower: 1, throwAt: 0 }] },
   ],
+  7: [
+    { name: '정답 자개함: 도시락 약하게 던지기 → 자개함 뚜껑', answer: 'najeon', props: [
+      { type: 'dosirak', x: -2.4, z: 1.6, rot: 4, throwPower: 1, throwAt: 0 }] },
+    { name: '정답 자개함: 선풍기 → 다라이 → 자개함 (손 안 씀)', answer: 'najeon', props: [
+      { type: 'fan', x: -2.4, z: 2.4, rot: 4, opt: 'on' },
+      { type: 'darai', x: -2.4, z: 1.3, rot: 0 }] },
+    { name: '정답 쌀통: 고무신 약하게 던지기 → 파란 레버 → 쌀', answer: 'ricebox', props: [
+      { type: 'gomusin', x: -.6, z: .3, rot: 4, throwPower: 1, throwAt: 0 }] },
+    { name: '정답 장독: 도시락 약하게 던지기 → 장독 뚜껑 들썩', answer: 'jangdok', props: [
+      { type: 'dosirak', x: -3.4, z: .2, rot: 4, throwPower: 1, throwAt: 0 }] },
+  ],
 };

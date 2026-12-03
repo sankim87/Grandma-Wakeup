@@ -12,7 +12,7 @@ for (const stage of STAGES) {
     const placements = [...stage.fixtures.map(f => ({ ...f, fixed: true })), ...sol.props];
     const runs = [];
     for (let r = 0; r < 2; r++) {
-      const sim = createSim(stage, placements);
+      const sim = createSim(sol.answer ? { ...stage, answer: sol.answer } : stage, placements);
       while (!sim.result) sim.step();
       runs.push({ res: sim.result, stats: sim.stats(), sim });
       if (verbose && r === 0) for (const e of sim.events) if (e.kind !== 'noise' || e.amount > 1) console.log('  ', e.t.toFixed(2), JSON.stringify(e));
