@@ -1,6 +1,7 @@
 // 소리예요.
 // 1) 배경음악: 녹음 파일 없이 Web Audio로 직접 합성하는 레트로 트로트풍 반주곡 (쿵짝 리듬 + 베이스 + 전자 오르간).
 // 2) 효과음: San이 녹음한 파일을 sfx/manifest.json에 적으면 그 파일을 쓰고, 없으면 임시 합성음을 써요.
+// 3) 충돌 소리: 재질별 실제 녹음(Kenney Impact Sounds, CC0)을 충돌 세기에 맞춰 크기·밝기·음높이를 바꿔 내요. 출처는 sfx/CREDITS.md에 있어요.
 
 let ctx = null, master, bgmGain, sfxGain, sfxBus, verb, verbSend, ambGain, noiseBuf;
 let out = null, pitchMul = 1; // 효과음 한 번을 낼 때의 출력(왼·오 위치, 잔향)과 음높이 흔들림
@@ -28,6 +29,7 @@ export async function unlockAudio() {
   const d = noiseBuf.getChannelData(0);
   let s = 7; for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = s / 1073741823.5 - 1; }
   loadManifest();
+  loadImpactBank();
   if (pendingAmb) setAmbience(pendingAmb);
 }
 // 마당 잔향용 임펄스: 지수로 줄어드는 잡음 (왼·오 조금 다르게)
@@ -121,6 +123,20 @@ const SYNTH = {
   swoosh: t => noise(out, t, { dur: .45, vol: .2, freq: 500, q: .7, sweep: 4, attack: .08 }),
   ding: t => { tone(out, t, { freq: mtof(84), type: 'triangle', dur: .5, vol: .12 }); tone(out, t + .09, { freq: mtof(91), type: 'triangle', dur: .6, vol: .09 }); },
   rec: t => tone(out, t, { freq: 1400, type: 'square', dur: .05, vol: .04 }),
+  // 2장
+  whistle: t => { // 주전자 "삐이익": 두 음이 맞물려 떨리며 3초 동안 울려요
+    for (const [f, v] of [[2650, .09], [3180, .05]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(f * .7 * pitchMul, t); o.frequency.exponentialRampToValueAtTime(f * pitchMul, t + .5);
+      lfo.frequency.value = 7; lg.gain.value = f * .012; lfo.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .4); g.gain.setValueAtTime(v, t + 2.6); g.gain.exponentialRampToValueAtTime(.0001, t + 3);
+      o.connect(g); g.connect(out); o.start(t); lfo.start(t); o.stop(t + 3.05); lfo.stop(t + 3.05);
+    }
+    noise(out, t, { dur: 3, vol: .06, type: 'highpass', freq: 5000, attack: .3 });
+  },
+  sizzle: t => { noise(out, t, { dur: 1.4, vol: .35, type: 'highpass', freq: 3200, attack: .01, sweep: .6 }); noise(out, t + .05, { dur: .5, vol: .2, type: 'bandpass', freq: 900, q: .8 }); },
+  pump: t => { for (let i = 0; i < 3; i++) { tone(out, t + i * .45, { freq: 340, type: 'sawtooth', dur: .18, vol: .05, slide: 1.5, slideTime: .16 }); noise(out, t + i * .45 + .2, { dur: .12, vol: .14, freq: 500, q: 2 }); } },
+  splash: t => { noise(out, t, { dur: 1.8, vol: .22, type: 'bandpass', freq: 1400, q: .5, attack: .08 }); for (let i = 0; i < 5; i++) tone(out, t + .1 + i * .17, { freq: 700 + i * 130, type: 'sine', dur: .05, vol: .04, slide: 1.6, slideTime: .04 }); },
 };
 export const SFX_NAMES = Object.keys(SYNTH);
 
@@ -128,14 +144,20 @@ export const SFX_NAMES = Object.keys(SYNTH);
 const NO_JITTER = new Set(['chain', 'start', 'clear', 'fail', 'star', 'ding', 'rec']);
 let jit = 12345;
 const rnd = () => (jit = (jit * 16807) % 2147483647) / 2147483647;
-export function sfx(name, arg) {
-  if (!ctx || muted) return;
-  const t = ctx.currentTime + .01;
-  const voice = ctx.createGain(); voice.gain.value = NO_JITTER.has(name) ? 1 : .9 + rnd() * .2;
+// 소리 한 번의 출구: 크기, 화면 왼·오 위치, 잔향 보내기를 묶어요.
+function makeVoice(pos, gain) {
+  const voice = ctx.createGain(); voice.gain.value = gain;
   const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-  if (pan) { pan.pan.value = arg && typeof arg === 'object' && 'x' in arg ? Math.max(-.8, Math.min(.8, arg.x / 4.5)) : 0; voice.connect(pan); pan.connect(sfxBus); pan.connect(verbSend); }
+  if (pan) { pan.pan.value = pos && typeof pos === 'object' && 'x' in pos ? Math.max(-.8, Math.min(.8, pos.x / 4.5)) : 0; voice.connect(pan); pan.connect(sfxBus); pan.connect(verbSend); }
   else { voice.connect(sfxBus); voice.connect(verbSend); }
   setTimeout(() => { voice.disconnect(); pan?.disconnect(); }, 4000);
+  return voice;
+}
+// gain을 주면 그만큼 크기를 곱해요(충돌 세기 → 0.15~1.2).
+export function sfx(name, arg, gain = 1) {
+  if (!ctx || muted) return;
+  const t = ctx.currentTime + .01;
+  const voice = makeVoice(arg, (NO_JITTER.has(name) ? 1 : .9 + rnd() * .2) * gain);
   if (files[name]) {
     const s = ctx.createBufferSource(); s.buffer = files[name]; s.playbackRate.value = NO_JITTER.has(name) ? 1 : .96 + rnd() * .08; s.connect(voice); s.start(t);
     return;
@@ -145,6 +167,67 @@ export function sfx(name, arg) {
   out = null; pitchMul = 1;
 }
 
+// ── 재질별 충돌 소리 ──
+// 재질마다 약·중·강 세 단계 녹음을 두고, 충돌 속도(m/s)로 단계와 크기를 골라요. 녹음마다 변형 3개 중 하나를 써요.
+const MAT_SOUND = {
+  dirt:    ['footstep_grass', 'impactSoft_medium', 'impactSoft_heavy'],
+  stone:   ['footstep_concrete', 'impactMining', 'impactMining'],
+  wood:    ['impactWood_light', 'impactWood_medium', 'impactWood_heavy'],
+  rubber:  ['impactSoft_medium', 'impactPunch_medium', 'impactPunch_heavy'],
+  basin:   ['impactGeneric_light', 'impactPunch_medium', 'impactPunch_heavy'],
+  tin:     ['impactTin_medium', 'impactTin_medium', 'impactMetal_light'],
+  brass:   ['impactBell_heavy', 'impactBell_heavy', 'impactBell_heavy'],
+  clay:    ['impactPlate_light', 'impactPlate_medium', 'impactPlate_heavy'],
+  metal:   ['impactMetal_light', 'impactMetal_medium', 'impactMetal_heavy'],
+  plastic: ['impactGeneric_light', 'impactPlank_medium', 'impactPlank_medium'],
+  cloth:   ['footstep_carpet', 'footstep_carpet', 'impactSoft_medium'],
+  glass:   ['impactGlass_medium', 'impactGlass_heavy', 'impactGlass_heavy'],
+};
+// 재질마다 기본 음높이: 작은 놋주발은 종보다 높게, 큰 다라이는 낮게 울려요.
+const MAT_RATE = { brass: 1.45, tin: 1.1, basin: .82, cloth: 1.1, clay: 1.05 };
+const GROUND = new Set(['dirt', 'stone']);
+const bank = {};
+function loadImpactBank() {
+  const names = new Set(Object.values(MAT_SOUND).flat());
+  for (const n of names) for (let i = 0; i < 3; i++) {
+    const key = `${n}_00${i}`;
+    fetch(new URL(`../sfx/kenney/${key}.mp3`, import.meta.url)).then(x => x.ok ? x.arrayBuffer() : null)
+      .then(b => b && ctx.decodeAudioData(b)).then(buf => { if (buf) (bank[n] ||= []).push(buf); }).catch(() => {});
+  }
+}
+let recent = [];
+// 세기(m/s) → 0~1. 0.6 m/s에서 거의 안 들리고 5 m/s쯤에서 가장 커요.
+export const hitLevel = speed => Math.max(0, Math.min(1, (speed - .45) / 4.5)) ** .8;
+function playMat(mat, speed, pos, gainMul) {
+  const tiers = MAT_SOUND[mat];
+  if (!tiers) return false;
+  const tier = speed < 1.6 ? 0 : speed < 3.6 ? 1 : 2;
+  const bufs = bank[tiers[tier]];
+  if (!bufs || !bufs.length) return false;
+  const lv = hitLevel(speed);
+  const t = ctx.currentTime + .005;
+  const voice = makeVoice(pos, (.12 + lv * 1.0) * gainMul);
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
+  lp.frequency.value = 900 + lv * 9000; lp.Q.value = .5; // 살짝 닿으면 둔하고, 세게 맞으면 밝아요
+  const src = ctx.createBufferSource(); src.buffer = bufs[(rnd() * bufs.length) | 0];
+  src.playbackRate.value = (MAT_RATE[mat] || 1) * (1.06 - lv * .12) * (.96 + rnd() * .08);
+  src.connect(lp); lp.connect(voice); src.start(t);
+  return true;
+}
+// 두 재질이 부딪힌 소리. 땅·돌은 받쳐 주는 소리로 작게 섞고, 물건 쪽 소리를 크게 내요.
+export function impact(a, b, speed, pos, gain = 1) {
+  if (!ctx || muted || !speed) return;
+  const now = ctx.currentTime;
+  recent = recent.filter(x => now - x < .1);
+  if (recent.length >= 8) return; // 한꺼번에 너무 많이 부딪히면 줄여요
+  recent.push(now);
+  const ga = GROUND.has(a), gb = GROUND.has(b);
+  if (ga && gb) return;
+  const main = ga ? b : a, under = ga ? a : gb ? b : null, other = !ga && !gb ? b : null;
+  playMat(main, speed, pos, gain);
+  if (under) playMat(under, speed, pos, gain * .45);
+  if (other && other !== main) playMat(other, speed, pos, gain * .6);
+}
 // ── 마당 바탕 소리: 낮에는 매미와 가끔 새소리, 해 질 녘에는 귀뚜라미 ──
 let amb = null, pendingAmb = null;
 export function setAmbience(kind) {

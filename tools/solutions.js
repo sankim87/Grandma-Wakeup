@@ -33,7 +33,7 @@ export const SOLUTIONS = {
   ],
   5: [
     { name: '선풍기 → 다라이 → 고무신 → 발판 (빠른 풀이)', props: [
-      { type: 'fan', x: .1, z: 2.6, rot: 4, opt: 'on' },
+      { type: 'fan', x: .1, z: 2.4, rot: 4, opt: 'on' },
       { type: 'darai', x: .1, z: 1.8, rot: 0 },
       { type: 'gomusin', x: .1, z: .9, rot: 4 },
       { type: 'speaker', x: -.9, z: 0, rot: 0 },
@@ -46,5 +46,21 @@ export const SOLUTIONS = {
       { type: 'jangdok', x: -2.2, z: -1.2, rot: 0 },
       { type: 'gomusin', x: .1, z: 1.07, rot: 4 },
       { type: 'speaker', x: -3.6, z: 1.0, rot: 0 }] },
+  ],
+  6: [
+    { name: '도시락 약하게 던지기 → 호족반이 튕김 → 펌프 손잡이 → 물로 불 끄기', props: [
+      { type: 'hojokban', x: -3.4, z: -.4, rot: 4 },
+      { type: 'dosirak', x: -3.4, z: .9, rot: 4, throwPower: 1, throwAt: 0 }] },
+    { name: '선풍기 → 다라이 → 호족반이 튕김 → 펌프 손잡이 (손 안 씀)', props: [
+      { type: 'hojokban', x: -3.25, z: -.5, rot: 4 },
+      { type: 'darai', x: -3.25, z: .4, rot: 0 },
+      { type: 'fan', x: -3.25, z: 1.6, rot: 4, opt: 'on' }] },
+    { name: '선풍기 두 대로 몸빼를 장작 옆으로 돌려 주전자 덮기 (소리 절반)', props: [
+      { type: 'fan', x: -2.7, z: 1.8, rot: 3, opt: 'on' },
+      { type: 'fan', x: -2.0, z: -.8, rot: 2, opt: 'on' }] },
+    { name: '놋주발을 호족반 위에 올리고 도시락으로 상을 침 → 시소처럼 놋주발이 튐 → 펌프 손잡이 (쌓기)', props: [
+      { type: 'hojokban', x: -3.4, z: -.45, rot: 4 },
+      { type: 'bowl', x: -3.4, z: -.45, y: .34, rot: 0 },
+      { type: 'dosirak', x: -1.6, z: -.45, rot: 6, throwPower: 1, throwAt: 0 }] },
   ],
 };

@@ -33,7 +33,7 @@
     </div>
     <button id="start" class="start-btn">낮잠 지키러 가기 ▶</button>
   </div>
-  <div class="intro-foot"><button id="title-mute" class="ghost small" aria-pressed="false">🔊 소리 켬</button><span>v0.5</span></div>
+  <div class="intro-foot"><button id="title-mute" class="ghost small" aria-pressed="false">🔊 소리 켬</button><span>v0.7</span></div>
 </div>
 
 <!-- 스테이지 고르기 -->
@@ -41,6 +41,7 @@
   <div class="select-card">
     <div class="sel-head"><h1>할매 낮잠 지도</h1><span id="star-total" class="star-total"></span></div>
     <p class="sel-sub">마당 길을 따라 한 판씩 열려요. 별 3개는 서로 다른 연쇄로 모아요.</p>
+    <div id="chapter-tabs" class="chapter-tabs" role="group" aria-label="장 고르기"></div>
     <div class="trail"><svg class="trail-path" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M20 70 C 120 10, 200 110, 300 60 S 500 10, 600 60 S 800 110, 980 50"/></svg><div id="stage-list" class="stage-list"></div></div>
     <div class="theme-row" id="theme-row" aria-label="색 테마"></div>
     <div class="row"><button id="change-halmae" class="ghost">할매 바꾸기</button></div>
@@ -67,6 +68,7 @@
     <button id="rot-left" aria-label="왼쪽으로 돌리기">⟲</button>
     <button id="rot-right" aria-label="오른쪽으로 돌리기">⟳</button>
     <button id="opt-toggle" class="hidden"></button>
+    <button id="fan-power" class="hidden wind" aria-label="바람 세기 바꾸기"></button>
     <button id="throw-power" class="hidden throw" aria-pressed="false"></button>
     <button id="throw-time" class="hidden throw"></button>
     <button id="sel-remove" aria-label="치우기">치우기</button>
