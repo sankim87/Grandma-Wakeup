@@ -113,4 +113,13 @@ export const SOLUTIONS = {
     { name: '손 1번: 8초에 도시락을 경운기에 던져 시동 → 쌀자루를 파렛트로', props: [
       { type: 'dosirak', x: 1.3, z: .9, rot: 6, throwPower: 1, throwAt: 8 }] },
   ],
+  11: [
+    { name: '손 1번: 도시락을 유모차에 던짐 → 유모차가 고무신을 차고 좌판에 쾅 → 김치는 다라이로, 감은 장바구니로', props: [
+      { type: 'dosirak', x: 1.0, z: 1.2, rot: 6, throwPower: 2, throwAt: 0 },
+      { type: 'darai', x: -3.9, z: 1.2, rot: 0 }] },
+    { name: '손 0번: 센 선풍기가 다라이를 밀어 유모차를 깨움 → 같은 연쇄', props: [
+      { type: 'fan', x: 2.2, z: 1.2, rot: 6, opt: 'on', power: 3 },
+      { type: 'darai', x: .8, z: 1.2, rot: 0 },
+      { type: 'darai', x: -3.9, z: 1.2, rot: 0 }] },
+  ],
 };

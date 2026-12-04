@@ -127,6 +127,24 @@ export const PROPS = {
     output: '"탈탈탈" 2.4초 동안 보는 쪽으로 약 1.4 m 밀고 가요. 온 동네에 다 들리는 소리예요(60, 그 뒤 0.5초마다 12)',
     noise: 60, footprint: [[0, -.45, .42], [0, .45, .42]],
   },
+  kimchi: {
+    name: '포기김치', asset: 'kimchi', fn: 'createKimchi', opts: { proportions: 'metric' }, scale: 1, throwable: true,
+    input: '던지거나 밀면 움직여요. 축축해서 떨어진 자리에 착 붙어요',
+    output: '떨어질 때 "철퍼덕" 작은 소리만 나요',
+    noise: 1, footprint: [[0, 0, .2]],
+  },
+  walker: {
+    name: '할머니 유모차', asset: 'walker-cart', fn: 'createWalkerCart', opts: { proportions: 'metric' }, scale: 1,
+    input: '물건이 부딪히면 놀라서 굴러가요',
+    output: '보는 쪽으로 약 1 m 내달려요. 위쪽 장바구니에 물건을 받을 수 있어요',
+    noise: 4, footprint: [[0, 0, .33]],
+  },
+  gam: {
+    name: '감', proc: true,
+    input: '가볍고(0.15 kg) 동그래서 바람에 잘 굴러요',
+    output: '좌판에서 떨어지면 데굴데굴 굴러가요',
+    noise: 1, footprint: [[0, 0, .1]],
+  },
   sack: {
     name: '쌀자루', proc: true,
     input: '무겁고(1.5 kg) 잘 안 미끄러져요',
@@ -168,10 +186,10 @@ export const MATERIALS = {
 };
 export const PROP_MATERIAL = {
   fan: 'metal', mompe: 'cloth', speaker: 'metal', gomusin: 'rubber', popper: 'metal',
-  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic', tv: 'wood', dog: 'wood', bike: 'metal', cart: 'metal', gate: 'metal', jug: 'plastic', tiller: 'metal', sack: 'cloth',
+  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic', tv: 'wood', dog: 'wood', bike: 'metal', cart: 'metal', gate: 'metal', jug: 'plastic', tiller: 'metal', sack: 'cloth', kimchi: 'cloth', walker: 'metal', gam: 'rubber',
 };
 
-export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban', 'tv', 'dog', 'tiller'];
+export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban', 'tv', 'dog', 'tiller', 'kimchi', 'walker'];
 
 export const TUNE = {
   windRange: 3, swingPeriod: 4, windCos: .82, windForce: 7.5, windTop: 2.1,
@@ -202,5 +220,6 @@ export const TUNE = {
   dogMass: .7, dogReach: .5, dogFront: .78, dogDelay: .35, dogTossFwd: 2.6, dogTossUp: 3.4, dogFetchMax: 3, barkNoise: 14,
   // 3장 10판: 경운기(속도 m/s, 달리는 시간, 시동 소리, 0.5초마다 탈탈 소리), 방앗간 쿵더쿵(소리 숨김 창 길이)
   tillerSpeed: .6, tillerTime: 2.4, tillerNoise: 60, tillerPutt: 12, tillerPuttGap: .5, millLen: 3, sackMass: 1.5,
+  walkerDash: 2.2, walkerDamp: .3, walkerHit: 1.2, crashFling: 2.6, crashUp: 3, crashNoise: 6, gamRoll: 1.2, gamUp: 1.5, sortHold: 1, wrongSort: 10, // 11판: 유모차가 내달리는 속도(m/s)·깨우는 충돌 세기, 짝 맞춘 채 버티는 시간, 엉뚱한 그릇 벌점
   jugFwd: 4.4, jugBack: 4.2, jugMass: 2, flingUp: 3.5, flingFwd: 1.4, flingReach: .42, cartHandle: 1.5,
 };

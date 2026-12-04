@@ -149,13 +149,29 @@ export const STAGES = [
     star3: { kind: 'hands', max: 0, text: '손을 한 번도 안 써요' },
     hint: '경운기를 쿵더쿵이 시작하는 8초쯤에 깨워 보세요. 방앗간 앞(점선 칸)에 둔 고무신은 쿵더쿵에 맞춰 혼자 뛰어요.',
   },
+  {
+    id: 11, time: 'noon', chapter: 3, scene: 'market', name: '좌판 정리', goal: 'sort',
+    brief: '할매가 장사하다 졸아요. 포기김치는 다라이에, 감은 유모차 장바구니에, 고무신은 신발 자리에 넣어 주세요.',
+    learn: '세 물건이 모두 제자리에 1초 있으면 성공이에요. 엉뚱한 그릇에 들어가면 할매가 "그기 아이다!" 하고 뒤척여요(게이지 +10). 유모차는 물건에 맞으면 놀라서 내달리고, 좌판에 쾅 부딪히면 급정거해요.',
+    unlock: ['walker', 'kimchi'], limit: 16, hands: 2,
+    sort: [{ tag: 'kimchi', into: 'darai' }, { tag: 'gam', into: 'walker' }, { tag: 'shoe', into: 'shoe' }],
+    shoe: { x: -2.5, z: .05, r: .35 },
+    obstacles: [{ kind: 'counter', x: -2.9, z: 1.2, axis: 'z' }],
+    fixtures: [
+      { type: 'walker', x: -.3, z: 1.2, rot: 6 },
+      { type: 'kimchi', x: -.3, z: 1.2, y: .52, rot: 0, tag: 'kimchi' },
+      { type: 'gam', x: -2.9, z: 1.0, y: .75, rot: 0, tag: 'gam' },
+      { type: 'gomusin', x: -1.3, z: 1.2, rot: 4, tag: 'shoe' },
+    ],
+    star3: { kind: 'hands', max: 0, text: '손을 한 번도 안 써요' },
+    hint: '유모차가 내달리면 길에 있는 고무신을 차고, 좌판에 부딪혀 김치를 앞으로 던져요. 김치가 떨어지는 자리에 다라이를 놓아 보세요.',
+  },
 ];
 
 // 장(chapter) 이름. 낮잠 지도에서 장마다 칸을 나눠요.
 export const CHAPTERS = { 1: '1장 마당 낮잠', 2: '2장 뒤뜰과 대문', 3: '3장 읍내 장날' };
 // 아직 만들지 않은 판. 낮잠 지도에 잠긴 카드로 미리 보여 줘요.
 export const COMING = [
-  { id: 11, chapter: 3, name: '좌판 정리' },
   { id: 12, chapter: 3, name: '외상 사절' },
   { id: 13, chapter: 3, name: '할매 잠꼬대 암호' },
   { id: 14, chapter: 3, name: '장날 파장' },
@@ -200,9 +216,11 @@ export const LINES = {
     stove: '주전자 물 다 쫄았나…',
     dog: '누렁아, 고마 짖어라…\n할매 잔다…',
     tiller: '누가 경운기 시동\n걸었노! 장 다 봤나!',
+    walker: '내 유모차 어데 가노!\n장바구니 다 쏟는다!',
   },
   whistle: '아이고 시끄러바라!\n주전자 누가 올렸노!',
   douse: '(쿨쿨) …불 껐재?\n연탄 아깝다…',
+  wrongSort: ['그기 아이다… 김치는\n다라이에 담아야제…', '감을 와 거따 넣노…\n음냐…'],
   broken: '내 장독! 삼 년 묵은 된장\n우짜노, 이노무 시끼야!',
   stage5Start: '(쿨쿨) …저녁은 해가\n져야 묵는 기다…',
   stage5Win: '뭐꼬 이 난리는! …저녁\n무라꼬? 우리 강새이 다 컸네!',

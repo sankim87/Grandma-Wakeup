@@ -47,6 +47,13 @@ export const ICONS = {
     <rect x="26" y="22" width="12" height="7" rx="3" fill="#2c2c34" ${S}/>
     <path d="M16 44 L48 44" stroke="#9aa3b5" stroke-width="1.32"/>
     <path d="M12 52 L52 52 L48 58 L16 58 Z" fill="#ff6b3d" ${S}/>`, '주전자'),
+  // 11판 좌판 정리: 감·김치·고무신 세 칸
+  sort: svg(`
+    <rect x="6" y="38" width="52" height="18" rx="3" fill="#a77b4a" ${S}/>
+    <circle cx="18" cy="30" r="8" fill="#f07a1a" ${S}/>
+    <path d="M14 23 L22 23" stroke="#4d6b2a" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M28 34 Q32 20 38 34 Z" fill="#d94f3a" ${S}/>
+    <path d="M42 36 Q44 28 54 30 Q58 34 54 37 Z" fill="#2c2c34" ${S}/>`, '좌판'),
   // 10판 쌀자루 + 쿵더쿵 (소리 묻기)
   mask: svg(`
     <path d="M18 24 Q16 16 22 14 L42 14 Q48 16 46 24 L50 52 Q50 58 44 58 L20 58 Q14 58 14 52 Z" fill="#efe4c8" ${S}/>
