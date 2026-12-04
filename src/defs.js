@@ -27,10 +27,10 @@ export const PROPS = {
     noise: 40, footprint: [[0, 0, .3]],
   },
   gomusin: {
-    name: '검정 고무신', asset: 'gomusin', fn: 'createGomusin', opts: {}, scale: 1.8, throwable: true,
+    name: '검정 고무신', asset: 'gomusin', fn: 'createGomusin', opts: {}, scale: 1.4, throwable: true,
     input: '소리 파동이나 부딪힘을 받으면 뛰어요',
     output: '보는 쪽으로 1 m 높이 깡충 뛰어요. 레버도 눌러요',
-    noise: 3, footprint: [[0, 0, .3]], stackable: true,
+    noise: 3, footprint: [[0, 0, .24]], stackable: true,
   },
   popper: {
     name: '뻥튀기 기계', asset: 'popper', fn: 'createPopper', opts: {},
@@ -53,16 +53,16 @@ export const PROPS = {
     hum: '빈 독은 맞으면 달그락 대신 "우웅~" 울려요. 할매가 그 소리에 더 깊이 자요(게이지 −6). 빈 독 3개가 3초 안에 차례로 울리면 화음이 돼요(−20)',
   },
   dosirak: {
-    name: '양은 도시락', asset: 'dosirak', fn: 'createDosirak', opts: {}, scale: 1.8, throwable: true,
+    name: '양은 도시락', asset: 'dosirak', fn: 'createDosirak', opts: {}, scale: 1.4, throwable: true,
     input: '던지거나 무언가에 세게 부딪히면 울려요',
     output: '"깡!" 소리를 내며 맞은 소품을 깨워요',
-    noise: 12, footprint: [[0, 0, .24]], stackable: true,
+    noise: 12, footprint: [[0, 0, .19]], stackable: true,
   },
   bowl: {
-    name: '놋주발', asset: 'yugi-setting', fn: 'createYugiSetting', opts: {}, scale: 1.6, throwable: true,
+    name: '놋주발', asset: 'yugi-setting', fn: 'createYugiSetting', opts: {}, scale: 1.3, throwable: true,
     input: '세게(중·강) 던져서 떨어지면 깨져요',
     output: '"쨍그랑!" 큰 소리. 약하게 던지면 안 깨지고 굴러요',
-    noise: 30, footprint: [[0, 0, .26]], stackable: true,
+    noise: 30, footprint: [[0, 0, .21]], stackable: true,
   },
   cooker: {
     name: '꽃무늬 보온밥솥', asset: 'rice-cooker', fn: 'createRiceCooker', opts: {},
