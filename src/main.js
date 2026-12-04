@@ -282,6 +282,7 @@ function missionOf(st) {
     case 'find': { const box = items.filter(i => i.fixed && ['najeon', 'ricebox', 'jangdok'].includes(i.pl.type)); const ps = box.map(at); const mid = ps.reduce((a, b) => a.add(b), P(0, 0, 0)).multiplyScalar(1 / Math.max(1, ps.length)); return [{ p: mid, t: '잠꼬대를 듣고 맞는 그릇을 열어', also: ps }, { p: head, t: '금가락지를 찾아 드려요' }]; }
     case 'melody': { const b = items.find(i => i.pl.type === 'bike'); return [{ p: at(b), t: '깡 → 따르릉 → 쨍 → 노래 순서로' }, { p: head, t: '할배 자장가를 들려 드려요' }]; }
     case 'sabotage': return [{ p: at(goalItem('bowl')), t: '리어카 손잡이 끝 놋주발을' }, { p: P(st.basket.x, .3, st.basket.z), t: '딱 1수로 소쿠리에 넣어요' }];
+    case 'sort': { const k = at(items.find(i => i.pl.tag === 'kimchi')), g = at(items.find(i => i.pl.tag === 'gam')), s = at(items.find(i => i.pl.tag === 'shoe')); return [{ p: k.clone().lerp(g, .5), t: '김치·감·고무신을', also: [k, g, s] }, { p: P(st.shoe.x, .3, st.shoe.z), t: '다라이·유모차·신발 자리로' }]; }
     case 'mask': return [{ p: at(goalItem('sack')), t: '쌀자루를' }, { p: P(st.pallet.x, .3, st.pallet.z), t: '쿵더쿵 소리에 숨겨 파렛트로' }];
     case 'defuse': { const pump = buildingVis[0]; const h = pump ? P(pump.handleAt.x, 1.1, pump.handleAt.z) : P(0, 1, 0); return [{ p: h, t: '펌프 손잡이를 눌러' }, { p: at(goalItem('stove')), t: `${st.boilAt}초 전에 화덕 불을 꺼요` }]; }
   }
@@ -699,14 +700,37 @@ function buildStoneWall(len, height = .7, seed = 3, thick = .32) {
   cap.position.y = height + .02; g.add(cap);
   return shadowAll(g);
 }
+// 11판 좌판 진열대: 나무 다리 위 널판과 감 바구니
+function buildCounter(o) {
+  const g = new THREE.Group(), r = obstacleRect(o);
+  const wood = new THREE.MeshStandardMaterial({ color: '#a77b4a', roughness: .85 }), dark = new THREE.MeshStandardMaterial({ color: '#6e4b2a', roughness: .9 });
+  const top = new THREE.Mesh(new THREE.BoxGeometry(r.hx * 2, .06, r.hz * 2), wood); top.position.y = r.h - .03; g.add(top);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(.06, r.h - .06, .06), dark); leg.position.set(sx * (r.hx - .06), (r.h - .06) / 2, sz * (r.hz - .06)); g.add(leg); }
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(r.hx * 2 - .04, .3, r.hz * 2 - .04), new THREE.MeshStandardMaterial({ color: '#2f6d8a', roughness: 1 })); skirt.position.y = r.h - .21; g.add(skirt);
+  const basket = new THREE.Mesh(new THREE.CylinderGeometry(.16, .12, .1, 14, 1, true), new THREE.MeshStandardMaterial({ color: '#c9a463', roughness: .9, side: THREE.DoubleSide }));
+  basket.position.set(0, r.h + .05, o.axis === 'z' ? -.2 : 0); g.add(basket);
+  g.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+  return g;
+}
+// 11판 신발 자리: 짚 멍석
+function buildShoeSpot(S) {
+  const g = new THREE.Group(); g.position.set(S.x, 0, S.z);
+  const mat = new THREE.Mesh(new THREE.CircleGeometry(S.r, 28), new THREE.MeshStandardMaterial({ color: '#d9bf7f', roughness: 1 }));
+  mat.rotation.x = -Math.PI / 2; mat.position.y = .006; mat.receiveShadow = true; g.add(mat);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(S.r - .03, S.r, 32), new THREE.MeshBasicMaterial({ color: '#2f6b4f', transparent: true, opacity: .7, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = .01; g.add(ring);
+  const l = wl(label('신발 자리', '#2f6b4f')); l.position.set(0, .45, .1); g.add(l);
+  return g;
+}
 function buildObstacle(o) {
   let g;
   if (o.kind === 'tree') g = buildTree(Math.round(o.x * 10 + o.z * 3) + 5, .95);
   else if (o.kind === 'wood') g = buildWoodpile(o.axis);
+  else if (o.kind === 'counter') g = buildCounter(o);
   else { g = buildStoneWall(o.len || 2, .7, 9); if (o.axis === 'z') g.rotation.y = Math.PI / 2; }
   bakeStatic(g);
   g.position.set(o.x, 0, o.z);
-  const name = { tree: '감나무', wood: '장작더미', wall: '돌담' }[o.kind];
+  const name = { tree: '감나무', wood: '장작더미', wall: '돌담', counter: '좌판' }[o.kind];
   const l = wl(label(name, '#5b4a2e')); l.position.set(0, o.kind === 'tree' ? 2.9 : 1.15, 0); l.scale.multiplyScalar(.8); l.material.opacity = .85;
   if (g.rotation.y) l.position.set(0, l.position.y, 0);
   g.add(l);
@@ -1001,6 +1025,15 @@ function overlayFor(type, pl) {
   return g;
 }
 
+// 11판 감: 주황 공에 꼭지 4장
+function makeGamAsset() {
+  const root = new THREE.Group();
+  const fruit = new THREE.Mesh(new THREE.SphereGeometry(.07, 16, 12), new THREE.MeshStandardMaterial({ color: '#f07a1a', roughness: .45 }));
+  fruit.scale.y = .82; fruit.castShadow = true; root.add(fruit);
+  const calyx = new THREE.Mesh(new THREE.CylinderGeometry(.035, .045, .012, 4), new THREE.MeshStandardMaterial({ color: '#4d6b2a', roughness: .8 }));
+  calyx.position.y = .058; root.add(calyx);
+  return { root, parts: { fruit }, update() {}, playGag() {}, dispose() { root.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } };
+}
 // 10판 쌀자루: 삼베 자루에 붉은 글씨 띠를 두른 모양이에요.
 function makeSackAsset() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
@@ -1030,7 +1063,7 @@ function makeGateAsset() {
 }
 async function makeItem(pl, fixed, rig = false) {
   const def = PROPS[pl.type];
-  const asset = def.proc ? (pl.type === 'sack' ? makeSackAsset() : makeGateAsset()) : await A.createPropAsset(pl.type);
+  const asset = def.proc ? (pl.type === 'sack' ? makeSackAsset() : pl.type === 'gam' ? makeGamAsset() : makeGateAsset()) : await A.createPropAsset(pl.type);
   if (def.yaw) asset.root.rotation.y += def.yaw; // 에셋이 보는 쪽을 게임의 앞쪽(+z)에 맞춰요
   asset.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const group = new THREE.Group();
@@ -1165,6 +1198,7 @@ async function loadStage(id) {
   if (stage.goal === 'eave') stageDeco.add(buildEave());
   await setScene(stage.scene || 'yard');
   if (stage.pallet) stageDeco.add(buildPallet(stage.pallet));
+  if (stage.shoe) stageDeco.add(buildShoeSpot(stage.shoe));
   if (stage.mill?.zone) stageDeco.add(buildMillZone(stage.mill.zone));
   for (const o of stage.obstacles || []) stageDeco.add(buildObstacle(o));
   buildingVis.length = 0;
@@ -2001,6 +2035,12 @@ function handleEvent(e) {
     case 'thud': { const l = lvOf(e); audio.sfx('thud', it.group.position, .35 + .75 * l); audio.impact('basin', 'dirt', e.speed || 3, it.group.position); kick(it, 1 + 2.4 * l, 3); puff(it.group.position.x, .1, it.group.position.z, '#d8c29a', 3 + Math.round(8 * l), .5 + .6 * l, .8); break; }
     case 'rattle': it.asset.playGag(); audio.sfx('rattle', it.group.position); audio.impact('clay', 'dirt', e.speed || 2, it.group.position, .8); kick(it, .6, 3.5); break;
     case 'break': shakeScreen(.4); hitStop(140); audio.sfx('break', it.group.position); audio.impact('clay', 'stone', 6, it.group.position); audio.impact('glass', 'dirt', 4, it.group.position, .5); puff(it.pl.x, .5, it.pl.z, '#7a4a2a', 26, 2.4, 1.6); it.asset.root.visible = false; halmae.say(LINES.broken, true); break;
+    case 'dash': audio.sfx('trot', it.group.position, .35); kick(it, .8, 4); { const c = it.group.position; floatText('덜컹덜컹!', c.x, 1.3, c.z, '#7c2d12'); } break;
+    case 'crash': shakeScreen(.15); audio.sfx('thud', it.group.position); kick(it, 2, 6); floatText('쾅! 급정거', e.x, 1.4, e.z, '#b91c1c'); puff(e.x, .2, e.z, '#d8c29a', 10, 1, .9); break;
+    case 'fling': floatText('휙!', it.group.position.x, 1.2, it.group.position.z, '#c2410c'); trail(it); break;
+    case 'roll': floatText('데굴', it.group.position.x, 1.2, it.group.position.z, '#ea580c'); break;
+    case 'sorted': { audio.sfx('cover'); ripple(e.x, e.z, .6, '#22c55e', .7); floatText({ darai: '다라이 쏙!', walker: '장바구니 쏙!', shoe: '신발 자리 착!' }[e.into] || '쏙!', e.x, 1.1, e.z, '#2f6b4f'); break; }
+    case 'wrong-sort': { floatText('그기 아이다!', e.x, 1.3, e.z, '#d6342c'); shakeScreen(.2); setTimeout(() => { if (mode === 'play') halmae.say(pick(LINES.wrongSort, sim?.wrong || 0), true); }, 250); break; }
     case 'mill': { market.mill?.playGag?.(); audio.sfx('mill'); shakeScreen(.12); const z = stage.mill?.zone; if (z) ripple((z.minX + z.maxX) / 2, (z.minZ + z.maxZ) / 2, 1.8, '#e8a33a', 1); floatText('쿵더쿵! 3초 동안 소리 숨김', -1.2, 2.2, -2.2, '#b45309'); break; }
     case 'masked': { const now = performance.now(); if (now - (handleEvent.lastMask || 0) > 600 && e.x != null) { handleEvent.lastMask = now; floatText('쿵더쿵에 묻힘', e.x, 1.3, e.z, '#b45309'); } break; }
     case 'tiller': it.asset.playGag?.(); audio.sfx('engine', it.group.position); kick(it, 1.5, 6); { const c = it.group.position; floatText('부르릉!', c.x, 1.3, c.z, '#7c2d12'); puff(c.x, .4, c.z, '#6b7280', 12, 1, 1.2); } break;
@@ -2416,6 +2456,7 @@ const STAGE_LOOK = {
   sabotage: { goal: '철수 장치 1수로 고치기' },
   melody: { goal: '깡 → 따르릉 → 쨍 → 노래' },
   mask: { goal: '쿵더쿵에 숨겨 쌀자루 옮기기' },
+  sort: { goal: '김치·감·고무신 제자리' },
 };
 let selChapter = null;
 function showSelect() {

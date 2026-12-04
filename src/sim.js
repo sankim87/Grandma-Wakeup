@@ -21,6 +21,7 @@ export function quatOf(rot) { // y축 회전 사원수
 // 장애물의 바닥 사각형 반폭(hx, hz)과 높이
 export function obstacleRect(o) {
   if (o.kind === 'tree') return { hx: .22, hz: .22, r: .2, h: 2.2 };
+  if (o.kind === 'counter') return o.axis === 'z' ? { hx: .3, hz: .7, h: .75 } : { hx: .7, hz: .3, h: .75 }; // 11판 좌판 진열대
   if (o.kind === 'wood') return o.axis === 'z' ? { hx: .25, hz: .55, h: .55 } : { hx: .55, hz: .25, h: .55 };
   const L = (o.len || 2) / 2; // wall
   return o.axis === 'z' ? { hx: .16, hz: L, h: .7 } : { hx: L, hz: .16, h: .7 };
@@ -39,7 +40,7 @@ function segRect(x1, z1, x2, z2, minX, maxX, minZ, maxZ) {
 }
 
 export const FREE = { darai: true, dosirak: true, bowl: true, cooker: false }; // 밥솥은 김을 뿜어도 서 있어야 해서 회전을 잠가요
-const WIND_AREA = { pants: TUNE.pantsArea, darai: 1, gomusin: .1 };
+const WIND_AREA = { pants: TUNE.pantsArea, darai: 1, gomusin: .1, gam: .12 };
 const len2 = (x, z) => Math.sqrt(x * x + z * z);
 
 export function createSim(stage, placements) {
@@ -272,6 +273,25 @@ export function createSim(stage, placements) {
         e.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x, 0, p.z).setRotation(q));
         collider(RAPIER.ColliderDesc.cuboid(.36, .42, .8).setTranslation(0, .42, 0), e.body, e);
         e.kinematic = true; e.dir = DIRS[p.rot];
+        break;
+      }
+      case 'kimchi': { // 포기김치: 묵직하고 잘 안 튀어요
+        e.body = dynamic(e, p.x, .07 + (p.y || 0), p.z, p.rot, .6);
+        collider(RAPIER.ColliderDesc.cuboid(.16, .07, .1).setMass(.8), e.body, e);
+        break;
+      }
+      case 'gam': { // 감: 작은 공처럼 굴러요
+        e.body = dynamic(e, p.x, .07 + (p.y || 0), p.z, p.rot, .15, true);
+        collider(RAPIER.ColliderDesc.ball(.07).setMass(.15), e.body, e);
+        break;
+      }
+      case 'walker': { // 할머니 유모차: 바닥 프레임 + 위쪽 장바구니(벽 4장). 바구니 안은 비어 있어요
+        e.body = dynamic(e, p.x, 0, p.z, p.rot, TUNE.walkerDamp);
+        collider(RAPIER.ColliderDesc.cuboid(.24, .1, .3).setTranslation(0, .12, 0).setMass(3), e.body, e).setFriction(.02); // 바퀴라서 잘 굴러요
+        collider(RAPIER.ColliderDesc.cuboid(.24, .02, .22).setTranslation(0, .5, 0), e.body, e);
+        for (const [x, z, hx, hz] of [[-.25, 0, .02, .22], [.25, 0, .02, .22], [0, -.23, .24, .02], [0, .23, .24, .02]])
+          collider(RAPIER.ColliderDesc.cuboid(hx, .09, hz).setTranslation(x, .6, z), e.body, e);
+        e.dir = DIRS[p.rot];
         break;
       }
       case 'sack': { // 쌀자루: 무거워서 바람이나 작은 물건으로는 안 움직여요
@@ -655,6 +675,39 @@ export function createSim(stage, placements) {
       if (moved) S.chain.push('mill');
     });
   }
+  // 11판 유모차: 놀라면 보는 쪽으로 내달려요.
+  function dash(e) {
+    e.cooldown = 1.5; activate(e);
+    const v = e.body.linvel();
+    e.body.setLinvel({ x: v.x + e.dir[0] * TUNE.walkerDash, y: v.y, z: v.z + e.dir[1] * TUNE.walkerDash }, true); e.dashing = true;
+    const c = center(e); noise(e, e.def.noise, c.x, c.z);
+    emit({ kind: 'dash', id: e.id });
+  }
+  // 유모차가 좌판에 쾅 부딪히면 급정거: 바구니 속 물건은 앞으로 튀어 나가고, 좌판 위 감은 흔들려 뒤로 굴러떨어져요.
+  function crash(e) {
+    e.dashing = false; e.cooldown = 1.5;
+    const w = e.body.translation(), [dx, dz] = e.dir;
+    e.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    for (const o of ents) {
+      if (o === e || !o.body || o.kind !== 'prop') continue;
+      const c = o.body.translation();
+      if (o.type !== 'gam' && holderOf(o) === 'walker') { o.body.setTranslation({ x: c.x, y: c.y + .2, z: c.z }, true); o.body.setLinvel({ x: dx * TUNE.crashFling, y: TUNE.crashUp, z: dz * TUNE.crashFling }, true); activate(o); emit({ kind: 'fling', id: o.id }); }
+      else if (o.type === 'gam' && c.y > .6) { o.body.setLinvel({ x: -dx * TUNE.gamRoll, y: TUNE.gamUp, z: -dz * TUNE.gamRoll }, true); activate(o); emit({ kind: 'roll', id: o.id }); }
+    }
+    noise(e, TUNE.crashNoise, w.x, w.z);
+    emit({ kind: 'crash', id: e.id, x: w.x, z: w.z });
+  }
+  // 11판 짝 맞추기: 물건이 어느 그릇에 들어 있는지 알려 줘요.
+  function holderOf(e) {
+    const c = e.body.translation();
+    for (const h of ents) {
+      if (h === e || !h.body) continue;
+      if (h.type === 'darai') { const d = h.body.translation(); if (len2(c.x - d.x, c.z - d.z) < .34 && c.y < d.y + .3) return 'darai'; }
+      if (h.type === 'walker') { const w = h.body.translation(), q = h.body.rotation(); const yaw = 2 * Math.atan2(q.y, q.w), cs = Math.cos(yaw), sn = Math.sin(yaw); const lx = (c.x - w.x) * cs - (c.z - w.z) * sn, lz = (c.x - w.x) * sn + (c.z - w.z) * cs; if (Math.abs(lx) < .24 && Math.abs(lz) < .22 && c.y > w.y + .5 && c.y < w.y + .85) return 'walker'; }
+    }
+    const S0 = stage.shoe; if (S0 && len2(c.x - S0.x, c.z - S0.z) < S0.r && c.y < .25) return 'shoe';
+    return null;
+  }
   function finish(ok, reason) {
     if (S.result) return;
     S.result = { ok, reason, t: S.t };
@@ -692,6 +745,7 @@ export function createSim(stage, placements) {
         continue;
       }
       if (o && o.type === 'pants') continue; // 몸빼는 부드러워서 다른 소품을 깨우지 않아요
+      if (e.type === 'walker' && e.dashing && o?.kind === 'obstacle' && o.type === 'counter' && speed >= .3) { crash(e); continue; }
       if (speed < TUNE.impactMin) continue;
       switch (e.type) {
         case 'fan': if (e.mode === 'bump') turnOnFan(e); break;
@@ -699,6 +753,9 @@ export function createSim(stage, placements) {
         case 'bike': if (o && o.body) { if (o.body.mass() > TUNE.bikeTopple) topple(e); else ringBell(e); } break;
         case 'tv': if (o && o.body) tvOn(e); break;
         case 'tiller': if (o && o.body) startTiller(e, o); break;
+        case 'walker':
+          if (o && o.body && o.kind === 'prop' && !o.inBasket && speed >= TUNE.walkerHit && e.cooldown <= 0) dash(e);
+          break;
         case 'dog': if (o && o.body && !(o.fetched && speed < 2)) bark(e); break;
         case 'gomusin': if (o && o.kind !== 'ground' && o.kind !== 'stone') hop(e); break;
         case 'darai':
@@ -961,6 +1018,20 @@ export function createSim(stage, placements) {
       }
       case 'sabotage': { // 놋주발이 소쿠리에 들어가고 0.5초 지나면 성공
         if (S.caught != null && t >= S.caught + .5) finish(true, 'goal');
+        break;
+      }
+      case 'sort': { // 11판: 세 물건이 모두 제 그릇에 1초 머물면 성공. 엉뚱한 그릇은 한 번마다 벌점
+        let all = true;
+        for (const pr of stage.sort) {
+          const g = ents.find(e => e.tag === pr.tag);
+          const h = g && !g.broken ? holderOf(g) : null;
+          g.inBasket = h === 'walker';
+          if (!g.wrongs) g.wrongs = new Set(h ? [h] : []); // 처음부터 들어 있던 그릇은 벌점이 아니에요
+          if (h && h !== pr.into && !g.wrongs.has(h)) { g.wrongs.add(h); const c = g.body.translation(); S.wrong++; noise(g, TUNE.wrongSort, HALMAE_HEAD.x, HALMAE_HEAD.z, true); emit({ kind: 'wrong-sort', id: g.id, into: h, x: c.x, z: c.z }); }
+          if (h === pr.into && !g.sorted) { g.sorted = true; const c = g.body.translation(); emit({ kind: 'sorted', id: g.id, into: h, x: c.x, z: c.z }); }
+          if (h !== pr.into) { all = false; if (g.sorted) g.sorted = false; }
+        }
+        if (all) { S.sortedAt ??= t; if (t >= S.sortedAt + TUNE.sortHold) finish(true, 'goal'); } else S.sortedAt = null;
         break;
       }
       case 'mask': { // 10판: 쌀자루가 파렛트 위에 0.5초 멈춰 있으면 성공
