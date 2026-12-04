@@ -11,7 +11,7 @@ export const STAGES = [
   {
     id: 1, time: 'morning', chapter: 1, name: '빨래 걷기', goal: 'basket',
     brief: '바람으로 빨랫줄의 몸빼를 소쿠리에 넣어요.',
-    learn: '소품을 끌어다 놓고, 휠이나 ⟳ 버튼으로 돌린 뒤 ▶ 재생을 눌러요.',
+    learn: '서랍 소품을 누르거나 끌어서 마당에 놓고, 휠이나 ⟳ 버튼으로 돌린 뒤 ▶ 재생을 눌러요.',
     unlock: ['fan', 'mompe'], limit: 14, hands: 0,
     obstacles: [{ kind: 'tree', x: -1.6, z: .85 }],
     basket: { x: -1.6, z: 2.0, r: .5 },

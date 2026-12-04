@@ -511,3 +511,19 @@ body.tense #hud .top{opacity:.25;transition:opacity .2s}
 /* 13차: 가로 모바일에서 얼굴 캠이 마당의 40%를 가렸어요. 작게 두고, 움찔 확대도 1.35배까지만 해요 */
 .facecam{transform-origin:100% 100%}
 @media (max-height:520px){.facecam{width:150px;height:112px;right:8px;bottom:calc(var(--bottom-h, 88px) + 8px)}.facecam.zoom{transform:scale(1.35)}body.playing .facecam{bottom:74px}}
+/* 14차 B1·B2: 소품을 안 놓았으면 재생 단추를 흐리게, 누르면 서랍이 출렁여요 */
+.play.wait{filter:saturate(.35);opacity:.7}
+@keyframes drawer-nudge{0%,100%{transform:none}20%{transform:translateY(-8px)}40%{transform:translateY(0)}60%{transform:translateY(-5px)}80%{transform:none}}
+.drawer.nudge{animation:drawer-nudge .7s ease}
+.drawer.nudge .card{box-shadow:0 0 0 3px var(--accent,#ffd23f)}
+/* 14차 B3·B4: 목표 다시 보기·조작법 보기 링크, 접힌 안내도 문장을 자르지 않아요(13차 계획 13번) */
+.brief-links{display:flex;gap:14px;flex-wrap:wrap}
+.brief-links .link{margin-top:4px}
+.brief:not(.collapsed) #brief-more{display:none}
+.brief.collapsed #stage-brief{display:block;-webkit-line-clamp:unset;overflow:visible}
+body.playing .brief-links{display:none}
+/* 14차: "도전!" 딱지가 마지막 카드 오른쪽으로 8px 나가서 지도가 가로로 조금 밀렸어요(13차 계획 14번) */
+.stage-list{padding-right:8px}
+.stage-btn:last-child .st-new{right:-2px}
+/* 14차 B4: 휴대폰은 처음 들어온 판에서만 조작법 한 줄을 보여요(소품 정보 칸과 안 겹치게) */
+@media (max-height:520px){.brief.first .learn{display:block;font-size:11.5px;line-height:1.35}}
