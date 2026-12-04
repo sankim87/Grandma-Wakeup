@@ -22,6 +22,7 @@ function loadSave() {
 }
 const save = loadSave();
 save.wacky ||= {};
+save.briefSeen ||= []; // 14차 B4: 안내를 펼쳐 보여 준 판
 // 기상천외 클리어 도장 이름
 const WACKY = { fetch: '누렁이 배달부', harmony: '장독 화음', shoo: '모기 퇴치', lullaby: '트로트 자장가' };
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* 저장 못 해도 게임은 돼요 */ } }
@@ -299,6 +300,8 @@ function missionArrow(a, b) {
 }
 function clearMission() { for (const o of [...missionFx.children]) { missionFx.remove(o); o.traverse(m => { m.geometry?.dispose(); m.material?.dispose(); }); } $('cut-goal').classList.remove('on'); }
 function tickMission(dt, now) {
+  goalMarks.visible = mode === 'edit' && !cut.on;
+  if (goalMarks.visible) for (const o of goalMarks.children) { const k = 1 + Math.sin(now / 260) * .06; o.scale.set(k, k, 1); }
   for (const o of missionFx.children) {
     if (o.userData.pulse) { const k = 1 + Math.sin(now / 160) * .08; o.scale.set(k, 1, k); }
     const d = o.userData.draw; if (d) { d.t = Math.min(1, d.t + dt / .6); o.geometry.setDrawRange(0, Math.floor(d.n * d.t)); o.userData.tip.visible = d.t >= 1; }
@@ -311,7 +314,7 @@ async function playStageIntro() {
   const tk = ++cut.token, short = cut.seen.has(stage.id);
   cut.seen.add(stage.id);
   const alive = () => tk === cut.token && mode === 'edit';
-  if (short) { showBanner(); audio.sfx('ding'); return; }
+  if (short) { showGoalMarks(); showBanner(); audio.sfx('ding'); return; }
   cut.on = true; cut.skipped = false; cut.wakers = [];
   document.body.classList.add('cutting'); $('cut').classList.remove('hidden');
   cutBars(true); audio.sfx('cutin'); focusHalmae(2.2);
@@ -346,8 +349,22 @@ function finishCut(tk) {
   setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400);
   if (halmae && mode === 'edit') halmae.expr('sleep', .3);
   endCine(); if (skipped) { Object.assign(view, viewGoal); updateCamera(); }
-  if (mode === 'edit' && stage) { showBanner(); audio.sfx('ding'); }
+  if (mode === 'edit' && stage) { showGoalMarks(); showBanner(); audio.sfx('ding'); }
 }
+// 14차 B3: 컷신이 끝나도 목표 물건(금색)과 목표 자리(초록)에 작은 고리를 남겨요. 재생 중에는 숨겨요.
+const goalMarks = new THREE.Group(); scene.add(goalMarks);
+function clearGoalMarks() { for (const o of [...goalMarks.children]) { goalMarks.remove(o); o.traverse(m => { m.geometry?.dispose(); m.material?.dispose(); }); } }
+function goalMark(p, color) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(.42, .5, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .75, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+  m.rotation.x = -Math.PI / 2; m.position.set(p.x, .05, p.z); m.renderOrder = 6; m.userData.pulse = true; goalMarks.add(m);
+}
+function showGoalMarks() {
+  clearGoalMarks(); if (!stage) return;
+  const ms = missionOf(stage);
+  if (ms[0]) { goalMark(ms[0].p, '#ffd23f'); for (const q of ms[0].also || []) goalMark(q, '#ffd23f'); }
+  if (ms[1] && ['basket', 'stone', 'eave', 'sabotage'].includes(stage.goal)) goalMark(ms[1].p, '#34d399'); // 할매 머리 같은 목표는 고리를 안 그려요
+}
+function replayGoal() { if (mode !== 'edit' || cut.on) return; cut.seen.delete(stage.id); playStageIntro(); }
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   measureHud();
@@ -556,7 +573,10 @@ function label(text, color = '#2d2a22') {
   s.layers.set(1); // 얼굴 캠에는 안 보이게
   return s;
 }
-const stoneLabel = label('댓돌'); stoneLabel.position.set(STONE.x, .55, STONE.z + .2); world.add(stoneLabel);
+// 14차: 이름표(댓돌·감나무·소쿠리·고정 등)는 편집 중에만 보여요. 타이틀·지도·재생 중에는 숨겨서 마당이 깔끔해요.
+const worldLabels = [];
+const wl = l => (worldLabels.push(l), l);
+const stoneLabel = wl(label('댓돌')); stoneLabel.position.set(STONE.x, .55, STONE.z + .2); world.add(stoneLabel);
 
 // ── 고정 장애물 (감나무, 장작더미, 돌담) ──
 const barkMat = new THREE.MeshStandardMaterial({ color: '#6b4a2f', roughness: .95 });
@@ -676,7 +696,7 @@ function buildObstacle(o) {
   bakeStatic(g);
   g.position.set(o.x, 0, o.z);
   const name = { tree: '감나무', wood: '장작더미', wall: '돌담' }[o.kind];
-  const l = label(name, '#5b4a2e'); l.position.set(0, o.kind === 'tree' ? 2.9 : 1.15, 0); l.scale.multiplyScalar(.8); l.material.opacity = .85;
+  const l = wl(label(name, '#5b4a2e')); l.position.set(0, o.kind === 'tree' ? 2.9 : 1.15, 0); l.scale.multiplyScalar(.8); l.material.opacity = .85;
   if (g.rotation.y) l.position.set(0, l.position.y, 0);
   g.add(l);
   return g;
@@ -765,7 +785,7 @@ function buildBasket(b) {
   bowl.castShadow = bowl.receiveShadow = true; g.add(bowl);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(b.r, .025, 6, 32), new THREE.MeshStandardMaterial({ color: '#8f6a35' }));
   rim.rotation.x = Math.PI / 2; rim.position.y = .22; g.add(rim);
-  const l = label('소쿠리'); l.position.set(0, .6, .3); g.add(l);
+  const l = wl(label('소쿠리')); l.position.set(0, .6, .3); g.add(l);
   return g;
 }
 function buildEave() {
@@ -773,7 +793,7 @@ function buildEave() {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(EAVE.maxX - EAVE.minX, EAVE.maxZ - EAVE.minZ), new THREE.MeshBasicMaterial({ color: '#4f8fb8', transparent: true, opacity: .22, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.set((EAVE.minX + EAVE.maxX) / 2, .015, (EAVE.minZ + EAVE.maxZ) / 2); g.add(m);
   g.add(dashedRect(EAVE.minX, EAVE.maxX, EAVE.minZ, EAVE.maxZ, 0x2f6d96, .02));
-  const l = label('처마 밑', '#1f4e6e'); l.position.set(EAVE.minX + .7, .5, EAVE.maxZ - .2); g.add(l);
+  const l = wl(label('처마 밑', '#1f4e6e')); l.position.set(EAVE.minX + .7, .5, EAVE.maxZ - .2); g.add(l);
   return g;
 }
 
@@ -961,7 +981,7 @@ async function makeItem(pl, fixed, rig = false) {
   it.pick = new THREE.Mesh(new THREE.BoxGeometry(Math.max(size.x, .5), Math.max(size.y, .4), Math.max(size.z, .5)), new THREE.MeshBasicMaterial({ visible: false }));
   it.pick.position.copy(ctr); it.pick.userData.item = it; group.add(it.pick);
   if (fixed || rig) {
-    const pin = label(rig ? '철수 장치' : '고정', rig ? '#9a3412' : '#6b6352'); pin.scale.multiplyScalar(.75); pin.position.set(0, size.y + .25, 0); pin.material.opacity = .8; group.add(pin); it.pin = pin;
+    const pin = wl(label(rig ? '철수 장치' : '고정', rig ? '#9a3412' : '#6b6352')); pin.scale.multiplyScalar(.75); pin.position.set(0, size.y + .25, 0); pin.material.opacity = .8; group.add(pin); it.pin = pin;
   }
   scene.add(group);
   applyPose(it);
@@ -1178,10 +1198,13 @@ function startClues() {
   let i = 0;
   clueTimer = setInterval(() => { if (mode === 'edit' && !cut.on && halmae && stage.answer) halmae.say(clueLines()[i++ % 3], false); }, 4200);
 }
+// 아래 서랍 높이를 CSS 변수로 알려 줘요. 소품 고르기 알약이 서랍 바로 위에 붙어요(해상도마다 서랍 높이가 달라요).
+{ const bot = document.querySelector('#hud .bottom'); if (bot && 'ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--bottom-h', Math.round(bot.getBoundingClientRect().height) + 'px')).observe(bot); }
+const touchUI = matchMedia('(pointer: coarse)').matches;
 function renderHud() {
   $('stage-name').textContent = `${stage.id}. ${stage.name}`;
   $('stage-brief').textContent = stage.brief;
-  $('stage-learn').textContent = stage.learn;
+  $('stage-learn').textContent = touchUI ? stage.learn.replace('휠이나 ', '') : stage.learn;
   if (stage.answer && CLUES[stage.answer]) { // 잠꼬대 단서 3줄. 맞는 줄이 늘 첫째가 되지 않게 섞어요.
     $('stage-learn').innerHTML = '<b>할매 잠꼬대</b><br>' + clueLines().map(t => '“' + t + '”').join('<br>');
   }
@@ -1195,6 +1218,7 @@ function renderHud() {
   updateMeters();
   updatePlayButton();
   selectItem(null);
+  briefFirstVisit();
   requestAnimationFrame(resize);
 }
 // 9판 악보 칸
@@ -1229,6 +1253,7 @@ function gaugeInfo(g) {
   return ['깊은 잠', 'var(--g0)'];
 }
 function updateMeters() {
+  if (mode === 'edit') $('play').classList.toggle('wait', !!stage && nothingPlaced());
   const g = sim ? sim.gauge : stage.startGauge || 0, t = sim ? sim.t : 0;
   $('gauge-num').textContent = Math.round(g);
   const [st, col] = gaugeInfo(g);
@@ -1255,6 +1280,7 @@ function updateMeters() {
 function updatePlayButton() {
   const b = $('play');
   b.textContent = mode === 'play' ? '■ 멈춤·되감기' : '▶ 재생';
+  b.classList.toggle('wait', mode !== 'play' && !!stage && nothingPlaced());
   b.classList.toggle('stop', mode === 'play');
 }
 let toastTimer = 0;
@@ -1313,6 +1339,7 @@ function rotDragMove(x, y) {
   audio.sfx('rotate'); kick(selected, 0, 1.2); updateMeters();
 }
 function selectItem(it) {
+  if (it && !it.fixed) briefPlaced(); // 소품을 고르면 펼친 안내를 접어 소품 도구와 안 겹치게 해요
   if (selected) selected.ring.visible = false;
   selected = it && !it.fixed ? it : null;
   const tools = $('select-tools');
@@ -1407,8 +1434,9 @@ async function startDrawerDrag(e, type) {
   e.preventDefault(); hideTip();
   audio.unlockAudio();
   const pl = { type, x: 0, z: 1, y: 0, rot: type === 'fan' ? 4 : 0, opt: PROPS[type].options ? PROPS[type].options[0][0] : undefined, power: type === 'fan' ? 2 : undefined };
-  drag = { pl, item: null, fromDrawer: true, pending: true, x: e.clientX, y: e.clientY, id: e.pointerId };
+  drag = { pl, item: null, fromDrawer: true, pending: true, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, id: e.pointerId };
   const it = await makeItem(pl, false);
+  if (tapPending && tapPending.pl === pl) { tapPending = null; items.push(it); tapPlace(it); return; } // 끌기 전에 손을 뗐어요(누르기)
   if (!drag || drag.pl !== pl) { removeItem(it); return; }
   drag.item = it; drag.pending = false; it.group.visible = false; items.push(it);
   moveDrag(drag.x, drag.y);
@@ -1434,11 +1462,33 @@ function moveDrag(x, y) {
   it.ring.children.forEach(m => { m.material = ok ? ghostMat : badMat; });
   drag.ok = ok && !onDrawer;
 }
+// 14차 B1: 서랍 소품을 누르기만 해도(끌지 않아도) 마당 빈자리에 바로 놓아요. 휴대폰에서 "눌러도 반응 없음"을 풀어요.
+let tapPending = null;
+const isTap = d => d.fromDrawer && d.x0 != null && Math.hypot(d.x - d.x0, d.y - d.y0) < 12 && overDrawer(d.y);
+function freeSpot(it) {
+  // 화면 가운데 아래 마당 지점부터 나선형으로 5cm 격자를 돌며 놓을 수 있는 첫 자리를 찾아요.
+  const c = groundAt(innerWidth / 2, innerHeight * .48) || { x: 0, z: .8 };
+  const cx = Math.max(YARD.minX + .6, Math.min(YARD.maxX - .6, c.x)), cz = Math.max(YARD.minZ + .5, Math.min(YARD.maxZ - .5, c.z));
+  for (let r = 0; r <= 4; r += .25) for (let k = 0, n = Math.max(1, Math.round(r * 10)); k < n; k++) {
+    const a = k / n * Math.PI * 2, x = snap(cx + Math.cos(a) * r), z = snap(cz + Math.sin(a) * r);
+    Object.assign(it.pl, { x, z, y: 0 });
+    if (canPlace(it.pl, it)) return true;
+  }
+  return false;
+}
+function tapPlace(it) {
+  if (overMoves()) { removeItem(it); selectItem(null); movesToast(); return; }
+  if (!freeSpot(it)) { removeItem(it); selectItem(null); toast('마당에 빈자리가 없어요'); return; }
+  it.group.visible = true; applyPose(it); it.ring.children.forEach(m => { m.material = ghostMat; });
+  audio.sfx('place'); selectItem(it); saveLayout(); updateMeters(); briefPlaced();
+  toast(`${it.def.name} 놓았어요. 끌어서 옮길 수 있어요`, 2000);
+}
 function endDrag(cancel) {
   if (!drag) return;
   const d = drag; drag = null;
   $('drawer').classList.remove('drop');
   const it = d.item;
+  if (!cancel && isTap(d)) { if (it) tapPlace(it); else tapPending = d; return; }
   if (!it) return;
   it.ring.children.forEach(m => { m.material = ghostMat; });
   if (cancel || overDrawer(d.y) || !d.ok) {
@@ -1452,7 +1502,7 @@ function endDrag(cancel) {
     movesToast(); saveLayout(); updateMeters(); return;
   }
   audio.sfx('place'); if (d.base) { kick(d.base, -1.5, 2); toast(`${d.base.def.name} 위에 올렸어요`); }
-  selectItem(it); saveLayout(); updateMeters();
+  selectItem(it); saveLayout(); updateMeters(); if (d.fromDrawer) briefPlaced();
 }
 addEventListener('pointermove', e => {
   if (rotDrag && e.pointerId === rotDrag.id) { rotDragMove(e.clientX, e.clientY); return; }
@@ -1646,8 +1696,18 @@ $('set-shake').onclick = () => { prefs.shake = !prefs.shake; savePrefs(); syncTo
 $('set-chaincam').onclick = () => { prefs.chainCam = !prefs.chainCam; savePrefs(); syncToggle('set-chaincam', prefs.chainCam); };
 for (const id of ['title-settings', 'select-settings']) { $(id).insertAdjacentHTML('afterbegin', UI.gear); $(id).onclick = () => openSettings(); }
 $('brief-toggle').innerHTML = UI.chev;
-$('brief-toggle').onclick = () => { prefs.briefOpen = !prefs.briefOpen; savePrefs(); syncBrief(); audio.sfx('click'); };
-function syncBrief() { $('brief').classList.toggle('collapsed', !prefs.briefOpen); $('brief-toggle').setAttribute('aria-expanded', !!prefs.briefOpen); $('brief-toggle').title = prefs.briefOpen ? '안내 접기' : '안내 펼치기'; requestAnimationFrame(resize); }
+$('brief-toggle').onclick = () => { const open = prefs.briefOpen || briefForce; briefForce = false; prefs.briefOpen = !open; savePrefs(); syncBrief(); audio.sfx('click'); };
+$('brief-more').onclick = () => $('brief-toggle').click();
+$('goal-replay').onclick = () => { audio.sfx('click'); replayGoal(); };
+// 14차 B4: 처음 들어온 판은 안내를 펼친 채 시작하고, 소품을 처음 놓으면 원래 설정대로 접어요.
+let briefForce = false;
+function syncBrief() { const open = prefs.briefOpen || briefForce; $('brief').classList.toggle('collapsed', !open); $('brief').classList.toggle('first', briefForce); $('brief-toggle').setAttribute('aria-expanded', !!open); $('brief-toggle').title = open ? '안내 접기' : '안내 펼치기'; requestAnimationFrame(resize); }
+function briefFirstVisit() {
+  briefForce = !!stage && !save.briefSeen.includes(stage.id);
+  if (briefForce) { save.briefSeen.push(stage.id); writeSave(); }
+  syncBrief();
+}
+function briefPlaced() { if (briefForce) { briefForce = false; syncBrief(); } }
 syncBrief();
 $('sel-info-btn').innerHTML = UI.info; $('sel-remove').innerHTML = UI.trash;
 $('sel-info-btn').onclick = () => { const on = !$('select-tools').classList.contains('info-open'); $('select-tools').classList.toggle('info-open', on); $('sel-info-btn').setAttribute('aria-pressed', on); audio.sfx('click'); };
@@ -1658,9 +1718,16 @@ syncMute();
 $('hint-btn').onclick = () => { const h = $('stage-hint'); h.classList.toggle('hidden'); $('hint-btn').textContent = h.classList.contains('hidden') ? '힌트 보기' : '힌트 숨기기'; };
 $('menu').onclick = () => { stopPlay(true); showSelect(); };
 
+// 14차 B2: 소품을 하나도 안 놓고 재생하면 14초 동안 아무 일이 없어요. 대신 서랍을 흔들어 첫 행동을 알려 줘요.
+// 리어카 같은 장치를 옮기는 판(stage.moves)은 놓지 않아도 풀 수 있어서 막지 않아요.
+function nothingPlaced() { return stage.moves == null && !items.some(i => !i.fixed && !i.rig); }
+function nudgeDrawer() {
+  const d = $('drawer'); d.classList.remove('nudge'); void d.offsetWidth; d.classList.add('nudge');
+  toast('먼저 아래 서랍의 소품을 마당에 놓아요', 2400); audio.sfx('click');
+}
 function togglePlay() {
   audio.unlockAudio();
-  if (mode === 'edit') startPlay(); else if (mode === 'play') { stopPlay(); audio.sfx('rewind'); }
+  if (mode === 'edit') { if (nothingPlaced()) { nudgeDrawer(); return; } startPlay(); } else if (mode === 'play') { stopPlay(); audio.sfx('rewind'); }
 }
 function placements() { return items.map(i => ({ ...i.pl, fixed: i.fixed })); }
 let reactState = null;
@@ -1769,10 +1836,14 @@ function ripple(x, z, r, color = '#f97316', life = .9, y = .03) {
   const fx = { t: 0, update(dt) { this.t += dt; const k = this.t / life; m.scale.setScalar(.05 + k * r); m.material.opacity = .8 * (1 - k); return k < 1; }, dispose() { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } };
   effects.push(fx);
 }
+// 14차: 떠오르는 글자는 동시에 3개까지만 보여요. 가까이 있는 글자가 있으면 위로 밀어 올려 겹치지 않게 해요.
+const floatLive = [];
 function floatText(text, x, y, z, color = '#2d2a22') {
+  while (floatLive.length >= 3) { const old = floatLive.shift(); old.t = 9; }
+  for (const o of floatLive) if (Math.hypot(o.s.position.x - x, o.s.position.z - z) < 1.2 && Math.abs(o.s.position.y - y) < .4) y = o.s.position.y + .42;
   const s = label(text, color); s.position.set(x, y, z); scene.add(s);
-  const fx = { t: 0, update(dt) { this.t += dt; s.position.y += dt * .5; s.material.opacity = 1 - this.t / 1.4; return this.t < 1.4; }, dispose() { scene.remove(s); s.material.map.dispose(); s.material.dispose(); } };
-  effects.push(fx);
+  const fx = { t: 0, s, update(dt) { this.t += dt; s.position.y += dt * .5; s.material.opacity = Math.max(0, 1 - this.t / 1.4); return this.t < 1.4; }, dispose() { const i = floatLive.indexOf(fx); if (i >= 0) floatLive.splice(i, 1); scene.remove(s); s.material.map.dispose(); s.material.dispose(); } };
+  floatLive.push(fx); effects.push(fx);
 }
 function puff(x, y, z, color = '#f5f0e6', n = 14, spread = 1.4, life = 1.2) {
   const g = new THREE.Group(); scene.add(g);
@@ -1933,6 +2004,7 @@ function showCombo(n, name) {
 let shake = 0;
 function shakeScreen(amount) { if (prefs.shake) shake = Math.max(shake, amount); }
 function showBanner() {
+  if (briefForce) return; // 14차: 안내를 펼쳐 보여 주는 첫 방문에는 같은 내용의 가운데 배너를 생략해요
   const el = $('banner');
   const fresh = stage.unlock.map(t => PROPS[t].name).join(', ');
   el.innerHTML = `<small>${stage.id}판</small><b>${stage.name}</b><p>${stage.brief}</p>` +
@@ -2345,7 +2417,8 @@ function frame() {
   for (const v of buildingVis) { v.asset.update?.(adt, performance.now() / 1000); if (v.stream.visible) { v.stream.material.opacity = .75 + Math.sin(performance.now() / 50) * .1; if (!sim || (mode === 'play' && sim.t > v.flowEnd)) v.stream.visible = false; else if (Math.random() < .3) puff(v.target.x, .05, v.target.z, '#bfe3f7', 2, .5, .4); } }
   tickJiggles(dt); tickFlinch(dt); tickMood(dt); ambient.update(dt);
   for (const it of items) if (it.blob) { const p = it.group.position, k = Math.max(.25, 1 - p.y * .5); it.blob.position.set(p.x, .007, p.z); it.blob.scale.set(it.blobR * 2.3 * (2 - k), it.blobR * 2.3 * (2 - k), 1); it.blob.material.opacity = .5 * k; it.blob.visible = it.group.visible; }
-  if (missionFx.children.length) tickMission(dt, performance.now());
+  tickMission(dt, performance.now());
+  { const show = mode === 'edit' && !titleOrbit && $('select').classList.contains('hidden'); for (const l of worldLabels) l.visible = show; }
   gizmo.visible = !!selected && mode === 'edit' && !(drag && drag.item);
   if (gizmo.visible) { const k = 1 + Math.sin(performance.now() / 220) * .04; gizmo.userData.knob.scale.setScalar(rotDrag ? 1.25 : k); }
   if (sim && (mode === 'play' || mode === 'result')) for (const e of sim.ents) { // 선풍기 머리는 실제 바람 방향을 따라가요
