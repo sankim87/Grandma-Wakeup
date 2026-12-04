@@ -181,7 +181,7 @@ export function createSim(stage, placements) {
       }
       case 'gomusin': {
         e.body = dynamic(e, p.x, .1 + (p.y || 0), p.z, p.rot, .1);
-        collider(RAPIER.ColliderDesc.cuboid(.18, .065, .25).setTranslation(0, -.035, 0).setMass(.3), e.body, e);
+        collider(RAPIER.ColliderDesc.cuboid(.14, .05, .195).setTranslation(0, -.05, 0).setMass(.3), e.body, e);
         e.hops = 0;
         break;
       }
@@ -214,12 +214,12 @@ export function createSim(stage, placements) {
       }
       case 'dosirak': {
         e.body = dynamic(e, p.x, .09 + (p.y || 0), p.z, p.rot, .1, FREE.dosirak);
-        collider(RAPIER.ColliderDesc.cuboid(.17, .08, .12).setTranslation(0, -.01, 0).setMass(.5), e.body, e);
+        collider(RAPIER.ColliderDesc.cuboid(.132, .062, .093).setTranslation(0, -.028, 0).setMass(.5), e.body, e);
         break;
       }
       case 'bowl': {
         e.body = dynamic(e, p.x, .1 + (p.y || 0), p.z, p.rot, .1, FREE.bowl);
-        collider(RAPIER.ColliderDesc.cuboid(.2, .09, .2).setTranslation(0, -.01, 0).setMass(.6), e.body, e);
+        collider(RAPIER.ColliderDesc.cuboid(.163, .073, .163).setTranslation(0, -.027, 0).setMass(.6), e.body, e);
         break;
       }
       case 'hojokban': { // 상판 0.64 m, 높이 0.34 m. 판에 놓으면 움직이지 않아요.
@@ -338,7 +338,14 @@ export function createSim(stage, placements) {
     const v = e.body.linvel();
     if (Math.abs(v.y) > .4) return;
     const [dx, dz] = DIRS[e.p.rot];
-    e.body.setLinvel({ x: dx * TUNE.hopForward, y: TUNE.hopUp, z: dz * TUNE.hopForward }, true);
+    const c = e.body.translation(), hv = { x: dx * TUNE.hopForward, y: TUNE.hopUp, z: dz * TUNE.hopForward };
+    e.body.setLinvel(hv, true);
+    // 18차: 고무신이 작아져서 던진 물건이 위에 얹히기 쉬워요. 얹힌 가벼운 물건은 같이 띄워서 깡충이 눌리지 않게 해요
+    for (const o of ents) {
+      if (o === e || !o.body || !o.throwPower || o.body.isFixed()) continue;
+      const q = o.body.translation();
+      if (q.y > c.y + .03 && q.y < c.y + .3 && len2(q.x - c.x, q.z - c.z) < .4) { o.body.setLinvel(hv, true); activate(o); }
+    }
     e.cooldown = TUNE.hopCooldown; e.hops++; e.airborne = true;
     activate(e);
     emit({ kind: 'hop', id: e.id });
