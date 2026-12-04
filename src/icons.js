@@ -47,6 +47,12 @@ export const ICONS = {
     <rect x="26" y="22" width="12" height="7" rx="3" fill="#2c2c34" ${S}/>
     <path d="M16 44 L48 44" stroke="#9aa3b5" stroke-width="1.32"/>
     <path d="M12 52 L52 52 L48 58 L16 58 Z" fill="#ff6b3d" ${S}/>`, '주전자'),
+  // 10판 쌀자루 + 쿵더쿵 (소리 묻기)
+  mask: svg(`
+    <path d="M18 24 Q16 16 22 14 L42 14 Q48 16 46 24 L50 52 Q50 58 44 58 L20 58 Q14 58 14 52 Z" fill="#efe4c8" ${S}/>
+    <path d="M20 18 L44 18" stroke="${O}" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M24 36 L40 36 M26 44 L38 44" stroke="#b5482f" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M6 30 Q2 36 6 42 M58 30 Q62 36 58 42" fill="none" stroke="#e8a33a" stroke-width="2.4" stroke-linecap="round"/>`, '쌀자루'),
   // 7판 가락지 (만드는 중)
   find: svg(`
     <ellipse cx="32" cy="36" rx="18" ry="16" fill="none" stroke="${O}" stroke-width="6.05"/>

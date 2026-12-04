@@ -72,6 +72,7 @@ scene.add(hemi, sun, sun.target, fill, rim);
 const QUALITY_KEY = 'grandma-wakeup-quality';
 const QUALITY_NAMES = { auto: '자동', low: '낮음', mid: '보통', high: '높음' };
 const ambient = createAmbient(scene, YARD); // 잠자리·나비·낙엽·새 떼·구름 그림자
+let sceneKind = 'yard'; // 'yard' 마당 | 'market' 3장 장터
 const decorGroup = new THREE.Group(); scene.add(decorGroup); // 바깥 장식 소품. 낮음 화질에서는 숨겨요.
 const quality = { pref: 'auto', level: 'high', probe: { t: 0, frames: 0, done: false } };
 try { const v = localStorage.getItem(QUALITY_KEY); if (QUALITY_NAMES[v]) quality.pref = v; } catch { /* 기억 못 해도 돼요 */ }
@@ -86,7 +87,7 @@ function applyQuality(level) {
   const size = level === 'high' ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   if (prevShadow !== renderer.shadowMap.enabled) scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
-  decorGroup.visible = level !== 'low';
+  decorGroup.visible = level !== 'low' && sceneKind !== 'market';
   ambient.setQuality(level);
   renderer.setSize(innerWidth, innerHeight, false);
   syncQualityButton();
@@ -281,6 +282,7 @@ function missionOf(st) {
     case 'find': { const box = items.filter(i => i.fixed && ['najeon', 'ricebox', 'jangdok'].includes(i.pl.type)); const ps = box.map(at); const mid = ps.reduce((a, b) => a.add(b), P(0, 0, 0)).multiplyScalar(1 / Math.max(1, ps.length)); return [{ p: mid, t: '잠꼬대를 듣고 맞는 그릇을 열어', also: ps }, { p: head, t: '금가락지를 찾아 드려요' }]; }
     case 'melody': { const b = items.find(i => i.pl.type === 'bike'); return [{ p: at(b), t: '깡 → 따르릉 → 쨍 → 노래 순서로' }, { p: head, t: '할배 자장가를 들려 드려요' }]; }
     case 'sabotage': return [{ p: at(goalItem('bowl')), t: '리어카 손잡이 끝 놋주발을' }, { p: P(st.basket.x, .3, st.basket.z), t: '딱 1수로 소쿠리에 넣어요' }];
+    case 'mask': return [{ p: at(goalItem('sack')), t: '쌀자루를' }, { p: P(st.pallet.x, .3, st.pallet.z), t: '쿵더쿵 소리에 숨겨 파렛트로' }];
     case 'defuse': { const pump = buildingVis[0]; const h = pump ? P(pump.handleAt.x, 1.1, pump.handleAt.z) : P(0, 1, 0); return [{ p: h, t: '펌프 손잡이를 눌러' }, { p: at(goalItem('stove')), t: `${st.boilAt}초 전에 화덕 불을 꺼요` }]; }
   }
   return [];
@@ -768,7 +770,7 @@ async function buildDecor() {
       a.root.position.set(x, 0, z); a.root.rotation.y = yaw; shadowAll(a.root); decorGroup.add(a.root);
     } catch (e) { console.warn('장식 소품을 못 불러왔어요', name, e); }
   }));
-  bakeTextured(decorGroup); decorGroup.visible = quality.level !== 'low';
+  bakeTextured(decorGroup); decorGroup.visible = quality.level !== 'low' && sceneKind !== 'market';
 }
 // 해 질 녘 등불: 대문 가로등과 집 앞 백열등
 const lamps = new THREE.Group(); scene.add(lamps);
@@ -804,6 +806,61 @@ function buildEave() {
   g.add(dashedRect(EAVE.minX, EAVE.maxX, EAVE.minZ, EAVE.maxZ, 0x2f6d96, .02));
   const l = wl(label('처마 밑', '#1f4e6e')); l.position.set(EAVE.minX + .7, .5, EAVE.maxZ - .2); g.add(l);
   return g;
+}
+
+// 10판~: 파렛트(쌀자루 목표 자리)와 방앗간 진동 구역
+function buildPallet(P) {
+  const g = new THREE.Group(); g.position.set(P.x, 0, P.z);
+  const wood = new THREE.MeshStandardMaterial({ color: '#b58a55', roughness: .9 });
+  for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(P.hx * 2, .03, P.hz * 2 / 5 - .03), wood); b.position.set(0, .075, -P.hz + P.hz * 2 / 5 * (i + .5)); b.receiveShadow = true; g.add(b); }
+  for (const x of [-P.hx + .06, 0, P.hx - .06]) { const r = new THREE.Mesh(new THREE.BoxGeometry(.1, .06, P.hz * 2), wood); r.position.set(x, .03, 0); g.add(r); }
+  g.add(dashedRect(-P.hx, P.hx, -P.hz, P.hz, 0x2f6b4f, .1));
+  const l = wl(label('파렛트', '#2f6b4f')); l.position.set(0, .55, P.hz - .1); g.add(l);
+  return g;
+}
+function buildMillZone(Z) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(Z.maxX - Z.minX, Z.maxZ - Z.minZ), new THREE.MeshBasicMaterial({ color: '#e8a33a', transparent: true, opacity: .14, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set((Z.minX + Z.maxX) / 2, .012, (Z.minZ + Z.maxZ) / 2); g.add(m); g.userData.plate = m;
+  g.add(dashedRect(Z.minX, Z.maxX, Z.minZ, Z.maxZ, 0xb7791f, .02));
+  const l = wl(label('쿵더쿵 울림', '#92400e')); l.position.set(Z.minX + .8, .45, Z.maxZ - .25); g.add(l);
+  millZone = g;
+  return g;
+}
+let millZone = null;
+// 3장 읍내 장날 무대: 할매 집·돌담·댓돌 대신 방앗간과 좌판이 서요. 할매 평상 자리와 소리 규칙은 그대로예요.
+const market = { group: new THREE.Group(), built: null, mill: null, stall: null };
+market.group.visible = false; world.add(market.group);
+async function buildMarket() {
+  const load = async (name, fn, x, z, yaw, s = 1) => {
+    const mod = await import(`${A.assetBase()}sets/village-market/buildings/${name}/${name}.js`);
+    const a = mod[fn]({}); a.root.position.set(x, 0, z); a.root.rotation.y = yaw; a.root.scale.setScalar(s);
+    a.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    market.group.add(a.root); return a;
+  };
+  try {
+    [market.mill, market.stall] = await Promise.all([
+      load('rice-mill', 'createRiceMill', -1.2, -4.6, 0),
+      load('market-stall', 'createMarketStall', 4.9, -3.6, -.35),
+    ]);
+    const extra = await Promise.all([load('general-store', 'createGeneralStore', -7.4, -2.6, .55), load('barbershop', 'createBarbershop', 8.8, -.4, -1.35)].map(p => p.catch(() => null)));
+    market.extra = extra.filter(Boolean);
+  } catch (e) { console.warn('장터 건물을 못 불러왔어요', e); }
+}
+async function setScene(kind) {
+  const isMarket = kind === 'market'; sceneKind = kind;
+  if (isMarket && !market.built) market.built = buildMarket();
+  if (isMarket) await market.built;
+  market.group.visible = isMarket;
+  if (house) house.root.visible = !isMarket;
+  scenery.visible = !isMarket; stoneMesh.visible = !isMarket;
+  if (isMarket) world.remove(stoneLabel); else world.add(stoneLabel); // 이름표는 편집 중에 다시 켜지므로 아예 떼어 내요
+  decorGroup.visible = !isMarket && quality.level !== 'low';
+}
+function updateMarket(dt) {
+  if (!market.group.visible) return;
+  for (const a of [market.mill, market.stall, ...(market.extra || [])]) a?.update?.(dt);
+  if (millZone?.userData.plate) { const on = stage?.mill && sim && stage.mill.at.some(a => sim.t >= a && sim.t <= a + stage.mill.len); millZone.userData.plate.material.opacity = on ? .3 + .12 * Math.sin(performance.now() / 90) : .14; }
 }
 
 // 집 (K-3D-Asset Set 02 할머니집)
@@ -938,11 +995,24 @@ function overlayFor(type, pl) {
       const l = label('날아가는 쪽', '#c2410c'); l.scale.multiplyScalar(.7); l.position.set(0, .5, TUNE.cartHandle + .9); g.add(l);
       break;
     }
+    case 'tiller': { const len = TUNE.tillerSpeed * TUNE.tillerTime; const m = new THREE.Mesh(new THREE.PlaneGeometry(.14, len), new THREE.MeshBasicMaterial({ color: '#c2410c', transparent: true, opacity: .45, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.set(0, .03, .8 + len / 2); g.add(m); const tip = new THREE.Mesh(new THREE.ConeGeometry(.16, .3, 3), m.material); tip.rotation.x = Math.PI / 2; tip.position.set(0, .03, .8 + len + .1); g.add(tip); break; } // 시동이 걸리면 밀고 가는 거리
     case 'cooker': { const c = new THREE.Mesh(new THREE.CylinderGeometry(TUNE.steamRadius, TUNE.steamRadius, TUNE.steamTop, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: .18, depthWrite: false, side: THREE.DoubleSide })); c.position.y = TUNE.steamTop / 2 + .35; g.add(c); break; }
   }
   return g;
 }
 
+// 10판 쌀자루: 삼베 자루에 붉은 글씨 띠를 두른 모양이에요.
+function makeSackAsset() {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const cloth = new THREE.MeshStandardMaterial({ color: '#e9dcb8', roughness: 1 });
+  const g = new THREE.CapsuleGeometry(.2, .26, 6, 12); g.rotateZ(Math.PI / 2); g.scale(1, 1.05, 1);
+  const m = new THREE.Mesh(g, cloth); m.position.y = .22; m.scale.set(1, .98, 1.02); body.add(m);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(.212, .212, .12, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#b5482f', roughness: .9, side: THREE.DoubleSide }));
+  band.rotation.z = Math.PI / 2; band.position.y = .22; body.add(band);
+  const tie = new THREE.Mesh(new THREE.TorusGeometry(.07, .018, 6, 12), new THREE.MeshStandardMaterial({ color: '#8b6b3a' })); tie.rotation.y = Math.PI / 2; tie.position.set(.38, .24, 0); body.add(tie);
+  let gag = -1;
+  return { root, parts: { body }, update(dt) { if (gag < 0) return; gag += dt; const k = Math.max(0, 1 - gag / .6); body.scale.set(1 + .08 * k * Math.sin(gag * 30), 1 - .08 * k * Math.sin(gag * 30), 1); if (k === 0) gag = -1; }, playGag() { gag = 0; }, dispose() { root.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } };
+}
 // 에셋 저장소에 없는 소품(철대문)은 여기서 간단히 만들어요.
 function makeGateAsset() {
   const root = new THREE.Group(), door = new THREE.Group(); root.add(door);
@@ -960,7 +1030,8 @@ function makeGateAsset() {
 }
 async function makeItem(pl, fixed, rig = false) {
   const def = PROPS[pl.type];
-  const asset = def.proc ? makeGateAsset() : await A.createPropAsset(pl.type);
+  const asset = def.proc ? (pl.type === 'sack' ? makeSackAsset() : makeGateAsset()) : await A.createPropAsset(pl.type);
+  if (def.yaw) asset.root.rotation.y += def.yaw; // 에셋이 보는 쪽을 게임의 앞쪽(+z)에 맞춰요
   asset.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const group = new THREE.Group();
   const inner = new THREE.Group(); inner.add(asset.root); group.add(inner);
@@ -1092,6 +1163,9 @@ async function loadStage(id) {
   if (stage.answers) { stage.answer = params.get('answer') && stage.answers.includes(params.get('answer')) ? params.get('answer') : stage.answers[Math.floor(Math.random() * stage.answers.length)]; }
   if (stage.basket) stageDeco.add(buildBasket(stage.basket));
   if (stage.goal === 'eave') stageDeco.add(buildEave());
+  await setScene(stage.scene || 'yard');
+  if (stage.pallet) stageDeco.add(buildPallet(stage.pallet));
+  if (stage.mill?.zone) stageDeco.add(buildMillZone(stage.mill.zone));
   for (const o of stage.obstacles || []) stageDeco.add(buildObstacle(o));
   buildingVis.length = 0;
   for (const [i, bd] of (stage.buildings || []).entries()) { const v = await buildBuilding(bd, i); buildingVis.push(v); stageDeco.add(v.group); }
@@ -1301,6 +1375,8 @@ function updateMeters() {
   if (stage.broadcastAt) txt = t < stage.broadcastAt ? `방송까지 ${(stage.broadcastAt - t).toFixed(1)}초` : '방송 중!';
   if (stage.rainAt) txt = `소나기까지 ${Math.max(0, stage.rainAt - t).toFixed(1)}초`;
   if (stage.boilAt) txt = sim?.doused ? '불 꺼짐!' : t < stage.boilAt ? `주전자 끓기까지 ${(stage.boilAt - t).toFixed(1)}초` : '삐이익!';
+  if (stage.mill) { const M = stage.mill, on = M.at.find(a => t >= a && t <= a + M.len), next = M.at.find(a => a > t); txt = on != null ? `쿵더쿵 중! ${(on + M.len - t).toFixed(1)}초 남음` : next != null ? `쿵더쿵까지 ${(next - t).toFixed(1)}초` : '방앗간 쉬는 중'; ev.classList.toggle('mill-on', on != null); }
+  else ev.classList.remove('mill-on');
   const hasCooker = items.some(i => i.pl.type === 'cooker');
   if (!txt && hasCooker) txt = t < TUNE.steamDelay ? `밥솥 김까지 ${(TUNE.steamDelay - t).toFixed(1)}초` : '';
   ev.textContent = txt; ev.classList.toggle('hidden', !txt);
@@ -1925,6 +2001,11 @@ function handleEvent(e) {
     case 'thud': { const l = lvOf(e); audio.sfx('thud', it.group.position, .35 + .75 * l); audio.impact('basin', 'dirt', e.speed || 3, it.group.position); kick(it, 1 + 2.4 * l, 3); puff(it.group.position.x, .1, it.group.position.z, '#d8c29a', 3 + Math.round(8 * l), .5 + .6 * l, .8); break; }
     case 'rattle': it.asset.playGag(); audio.sfx('rattle', it.group.position); audio.impact('clay', 'dirt', e.speed || 2, it.group.position, .8); kick(it, .6, 3.5); break;
     case 'break': shakeScreen(.4); hitStop(140); audio.sfx('break', it.group.position); audio.impact('clay', 'stone', 6, it.group.position); audio.impact('glass', 'dirt', 4, it.group.position, .5); puff(it.pl.x, .5, it.pl.z, '#7a4a2a', 26, 2.4, 1.6); it.asset.root.visible = false; halmae.say(LINES.broken, true); break;
+    case 'mill': { market.mill?.playGag?.(); audio.sfx('mill'); shakeScreen(.12); const z = stage.mill?.zone; if (z) ripple((z.minX + z.maxX) / 2, (z.minZ + z.maxZ) / 2, 1.8, '#e8a33a', 1); floatText('쿵더쿵! 3초 동안 소리 숨김', -1.2, 2.2, -2.2, '#b45309'); break; }
+    case 'masked': { const now = performance.now(); if (now - (handleEvent.lastMask || 0) > 600 && e.x != null) { handleEvent.lastMask = now; floatText('쿵더쿵에 묻힘', e.x, 1.3, e.z, '#b45309'); } break; }
+    case 'tiller': it.asset.playGag?.(); audio.sfx('engine', it.group.position); kick(it, 1.5, 6); { const c = it.group.position; floatText('부르릉!', c.x, 1.3, c.z, '#7c2d12'); puff(c.x, .4, c.z, '#6b7280', 12, 1, 1.2); } break;
+    case 'putt': audio.sfx('putt', it.group.position); kick(it, .5, 8); puff(it.group.position.x, .6, it.group.position.z, '#9ca3af', 3, .5, .8); break;
+    case 'park': floatText('끼익', it.group.position.x, 1.1, it.group.position.z, '#475569'); break;
     case 'broadcast': it.asset.playGag(); audio.sfx('broadcast', it.group.position); kick(it, 1, 2); break;
     case 'wave': ripple(e.x, e.z, e.r, '#f97316', 1.1); audio.sfx('wave'); break;
     case 'lid': it.asset.playGag(); audio.sfx('clang', it.group.position, .5); kick(it, 1.2, 3); break;
@@ -2303,7 +2384,7 @@ function showResult(ok, stars, msg, signature, stats, quote = '', e = {}) {
   $('result-list').innerHTML = [
     ['목표를 이뤄요', 1], ['처음 풀이와 다른 연쇄로 한 번 더 성공해요', 2], [s3, 3],
   ].map(([t, n]) => `<li class="${total.includes(n) ? 'on' : ''}">${t}</li>`).join('');
-  let extra = ok ? `\n이번 연쇄: ${stats.order.map(t => PROPS[t]?.name || t).join(' → ')}` : '';
+  let extra = ok ? `\n이번 연쇄: ${stats.order.map(t => PROPS[t]?.name || ({ mill: '방앗간 쿵더쿵' })[t] || t).join(' → ')}` : '';
   const tutNote = tut.justDone; if (tut.justDone) { tut.justDone = false; extra += '\n잘했어요! 할매 잠 게이지가 낮을수록 할매가 푹 자요. 별 3개는 서로 다른 연쇄로 모아요.'; }
   $('result-msg').classList.toggle('tut-note', tutNote);
   $('result-msg').classList.toggle('diag', !ok && !!msg);
@@ -2334,6 +2415,7 @@ const STAGE_LOOK = {
   find: { goal: '잠꼬대 듣고 가락지 찾기' },
   sabotage: { goal: '철수 장치 1수로 고치기' },
   melody: { goal: '깡 → 따르릉 → 쨍 → 노래' },
+  mask: { goal: '쿵더쿵에 숨겨 쌀자루 옮기기' },
 };
 let selChapter = null;
 function showSelect() {
@@ -2464,7 +2546,7 @@ function frame() {
     if (e.type !== 'fan') continue; const head = items[e.id]?.asset.parts?.head;
     if (head) head.rotation.y = e.mode === 'swing' && e.on ? e.swing * Math.PI / 4 : 0;
   }
-  house?.update?.(dt);
+  house?.update?.(dt); updateMarket(dt);
   snoreT += dt;
   if (snoreT > 3.6 && halmae && (mode === 'edit' || mode === 'play') && (!sim || sim.gauge < 30)) { snoreT = 0; audio.sfx('snore'); }
   halmae?.update(dt);

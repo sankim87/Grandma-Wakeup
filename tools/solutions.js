@@ -107,4 +107,10 @@ export const SOLUTIONS = {
       { type: 'tv', x: -1.2, z: 0, rot: 0, opt: 'trot' },
       { type: 'bowl', x: -.4, z: 1.2, rot: 0, throwPower: 3, throwAt: 1 }] },
   ],
+  10: [
+    { name: '손 0번: 쿵더쿵에 맞춰 고무신이 뛰어 경운기 시동 → 쌀자루를 파렛트로', props: [
+      { type: 'gomusin', x: -.5, z: 2.3, rot: 4 }] },
+    { name: '손 1번: 8초에 도시락을 경운기에 던져 시동 → 쌀자루를 파렛트로', props: [
+      { type: 'dosirak', x: 1.3, z: .9, rot: 6, throwPower: 1, throwAt: 8 }] },
+  ],
 };

@@ -50,7 +50,7 @@ export function createSim(stage, placements) {
   const ents = [];
   const events = [];
   const S = {
-    t: 0, gauge: 0, maxGauge: 0, lastNoise: -99, awake: false, broken: false, popped: false,
+    t: 0, maskedSum: 0, openNoise: 0, gauge: 0, maxGauge: 0, lastNoise: -99, awake: false, broken: false, popped: false,
     rattles: 0, wrong: 0, ring: null, jugs: [], caught: null, melody: { idx: 0, last: -99, best: 0 }, lullUntil: -1, wacky: new Set(), hums: [], harmony: null, mosq: null, chain: [], result: null, events, ents, world, stage, whistled: false, doused: false, buildings: [],
   };
   const emit = e => events.push({ t: S.t, ...e });
@@ -105,7 +105,7 @@ export function createSim(stage, placements) {
   const halmae = { kind: 'halmae', type: 'halmae', covered: 0, cooldown: 0 };
   collider(RAPIER.ColliderDesc.cuboid(.75, .14, .3).setTranslation(HALMAE_HEAD.x + .65, PYEONGSANG.h + .14, HALMAE_HEAD.z), fixed(halmae, 0, 0, 0), halmae, 'cloth');
   const stone = { kind: 'stone' };
-  collider(RAPIER.ColliderDesc.cuboid(STONE.hx, STONE.h / 2, STONE.hz).setTranslation(STONE.x, STONE.h / 2, STONE.z), fixed(stone, 0, 0, 0), stone, 'stone');
+  if (stage.scene !== 'market') collider(RAPIER.ColliderDesc.cuboid(STONE.hx, STONE.h / 2, STONE.hz).setTranslation(STONE.x, STONE.h / 2, STONE.z), fixed(stone, 0, 0, 0), stone, 'stone');
   if (stage.basket) {
     const basket = { kind: 'basket' };
     collider(RAPIER.ColliderDesc.cylinder(.03, stage.basket.r).setTranslation(stage.basket.x, .03, stage.basket.z), fixed(basket, 0, 0, 0), basket, 'wood');
@@ -268,6 +268,17 @@ export function createSim(stage, placements) {
         collider(RAPIER.ColliderDesc.cuboid(.95, .8, .08).setTranslation(0, .8, 0), b, e);
         break;
       }
+      case 'tiller': { // 경운기: 시동이 걸리면 보는 쪽(소품 +z)으로 정해진 거리만큼 밀고 가요. 물리에 밀리지 않아요
+        e.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x, 0, p.z).setRotation(q));
+        collider(RAPIER.ColliderDesc.cuboid(.36, .42, .8).setTranslation(0, .42, 0), e.body, e);
+        e.kinematic = true; e.dir = DIRS[p.rot];
+        break;
+      }
+      case 'sack': { // 쌀자루: 무거워서 바람이나 작은 물건으로는 안 움직여요
+        e.body = dynamic(e, p.x, .22, p.z, p.rot, .4);
+        collider(RAPIER.ColliderDesc.cuboid(.3, .22, .22).setMass(TUNE.sackMass), e.body, e);
+        break;
+      }
       case 'cooker': {
         e.body = dynamic(e, p.x, 0 + (p.y || 0), p.z, p.rot, .5, FREE.cooker);
         collider(RAPIER.ColliderDesc.cuboid(.2, .2, .17).setTranslation(0, .2, 0).setMass(3), e.body, e);
@@ -279,7 +290,7 @@ export function createSim(stage, placements) {
   const movers = () => {
     const out = [];
     for (const e of ents) {
-      if (e.body && !e.broken) out.push(e);
+      if (e.body && !e.broken && !e.kinematic) out.push(e);
       if (e.pants && !e.pants.pinned && !e.pants.stuck) out.push(e.pants);
     }
     for (const j of S.jugs) out.push(j);
@@ -294,8 +305,13 @@ export function createSim(stage, placements) {
     S.chain.push(root.type);
     emit({ kind: 'activate', id: root.id, type: root.type, chain: S.chain.length });
   }
+  // 10판: 방앗간이 쿵더쿵 찧는 동안(창)에는 다른 소리가 할매에게 안 들려요
+  const MILL = stage.mill || null;
+  function masked() { return !!MILL && MILL.at.some(a => S.t + 1e-9 >= a && S.t <= a + MILL.len + 1e-9); }
   function noise(src, amount, x, z, flat = false) { // flat = 거리와 돌담에 상관없이 그대로 들려요(주전자처럼 날카로운 소리)
     if (S.result) return;
+    if (masked()) { if (amount > 0) { S.maskedSum += amount; emit({ kind: 'masked', type: src?.type, id: src?.id, amount, x, z }); } return; }
+    if (MILL && amount > 0) S.openNoise += amount;
     let cover = src && src.covered === 2 ? 0 : src && src.covered ? .5 : 1; // 2 = 엎어진 다라이 안
     if (!flat && blocked(x, z, HALMAE_HEAD.x, HALMAE_HEAD.z, null, ['wall'])) cover *= TUNE.wallMuffle; // 돌담 너머 소리는 줄어요
     const d = len2(x - HALMAE_HEAD.x, z - HALMAE_HEAD.z);
@@ -600,6 +616,38 @@ export function createSim(stage, placements) {
     stove.doused = true; S.doused = true; activate(stove);
     emit({ kind: 'douse', id: stove.id, x: stove.p.x, z: stove.p.z });
   }
+  // 경운기 시동: 시동 소리 뒤 0.5초마다 탈탈 소리를 내며 밀고 가요.
+  function startTiller(e, by) {
+    if (e.driving != null || S.result) return;
+    e.driving = S.t; e.nextPutt = S.t + TUNE.tillerPuttGap; activate(e);
+    noise(e, TUNE.tillerNoise, e.p.x, e.p.z, true);
+    emit({ kind: 'tiller', id: e.id, by: by?.id });
+  }
+  function tillerStep(e) {
+    if (e.driving == null || e.parked) return;
+    const k = Math.min(S.t - e.driving + DT, TUNE.tillerTime), d = k * TUNE.tillerSpeed;
+    e.body.setNextKinematicTranslation({ x: e.p.x + e.dir[0] * d, y: 0, z: e.p.z + e.dir[1] * d });
+    if (S.t + 1e-9 >= e.nextPutt && k < TUNE.tillerTime) { e.nextPutt = +(e.nextPutt + TUNE.tillerPuttGap).toFixed(6); const c = e.body.translation(); noise(e, TUNE.tillerPutt, c.x, c.z, true); emit({ kind: 'putt', id: e.id }); }
+    if (k >= TUNE.tillerTime) { e.parked = true; emit({ kind: 'park', id: e.id }); }
+  }
+  // 방앗간 쿵더쿵: 창이 열리는 순간 방앗간 앞(진동 구역)의 고무신은 뛰고, 장독은 달그락해요.
+  function millStep() {
+    if (!MILL) return;
+    S.millFired ??= MILL.at.map(() => false);
+    MILL.at.forEach((a, i) => {
+      if (S.millFired[i] || S.t + 1e-9 < a) return;
+      S.millFired[i] = true;
+      emit({ kind: 'mill', n: i, until: a + MILL.len });
+      const Z = MILL.zone; let moved = false;
+      for (const e of ents) {
+        const c = center(e);
+        if (!Z || c.x < Z.minX || c.x > Z.maxX || c.z < Z.minZ || c.z > Z.maxZ) continue;
+        if (e.type === 'gomusin') { e.cooldown = 0; hop(e); moved = true; }
+        else if (e.type === 'jangdok') { rattle(e); moved = true; }
+      }
+      if (moved) S.chain.push('mill');
+    });
+  }
   function finish(ok, reason) {
     if (S.result) return;
     S.result = { ok, reason, t: S.t };
@@ -643,6 +691,7 @@ export function createSim(stage, placements) {
         case 'speaker': broadcast(e); break;
         case 'bike': if (o && o.body) { if (o.body.mass() > TUNE.bikeTopple) topple(e); else ringBell(e); } break;
         case 'tv': if (o && o.body) tvOn(e); break;
+        case 'tiller': if (o && o.body) startTiller(e, o); break;
         case 'dog': if (o && o.body && !(o.fetched && speed < 2)) bark(e); break;
         case 'gomusin': if (o && o.kind !== 'ground' && o.kind !== 'stone') hop(e); break;
         case 'darai':
@@ -767,6 +816,8 @@ export function createSim(stage, placements) {
 
     for (const e of ents) if (e.type === 'dog') dogStep(e, all);
     mosqStep();
+    millStep();
+    for (const e of ents) if (e.type === 'tiller') tillerStep(e);
     // 펌프 물줄기와 주전자
     for (const pump of S.buildings) {
       if (pump.type !== 'pump' || pump.pumping == null || t < pump.waterOn || t > pump.waterOff) continue;
@@ -905,6 +956,13 @@ export function createSim(stage, placements) {
         if (S.caught != null && t >= S.caught + .5) finish(true, 'goal');
         break;
       }
+      case 'mask': { // 10판: 쌀자루가 파렛트 위에 0.5초 멈춰 있으면 성공
+        const g = ents.find(e => e.tag === 'goal' && e.type === 'sack'), P = stage.pallet;
+        const c = g.body.translation(), v = g.body.linvel();
+        if (Math.abs(c.x - P.x) < P.hx && Math.abs(c.z - P.z) < P.hz && Math.hypot(v.x, v.y, v.z) < .15) { S.onPallet ??= t; if (t >= S.onPallet + .5) finish(true, 'goal'); }
+        else S.onPallet = null;
+        break;
+      }
       case 'defuse': { // 주전자: 불을 끄면 1초 뒤 성공, 덮어서 버티면 다 울린 뒤 성공
         if (S.doused && !S.whistled) { S.dousedAt ??= t; if (t >= S.dousedAt + 1) finish(true, 'goal'); }
         else if (S.whistled && t >= stage.boilAt + TUNE.whistleTime) finish(true, 'goal');
@@ -926,6 +984,7 @@ export function createSim(stage, placements) {
     melodyBest: S.melody.best,
     hands: ents.filter(e => e.throwPower > 0).length,
     wacky: [...S.wacky],
+    maskedSum: S.maskedSum, openNoise: S.openNoise,
     rigAll: ents.some(e => e.rig) && ents.filter(e => e.rig).every(e => e.active),
   });
   S.dispose = () => { queue.free(); world.free(); };
