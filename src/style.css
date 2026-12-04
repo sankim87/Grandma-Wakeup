@@ -564,3 +564,10 @@ body.tut #drawer .card:not(.tut-focus),body.tut #play:not(.tut-focus){opacity:.4
 #hint-btn.pulse{animation:hint-pulse 1.2s ease-in-out infinite;font-weight:700}
 @keyframes hint-pulse{0%,100%{color:var(--go)}50%{color:var(--gold,#ffd23f)}}
 @media (max-height:520px){#result-msg.diag{display:block;font-size:12px;line-height:1.4;margin:4px 0}.result-card:has(#result-msg.diag) .star-list{display:none}}
+/* 17차 A4·B8: 타이틀 놀이 방법 3칸, 첫 방문 지도의 "여기부터!" */
+.rules{list-style:none;counter-reset:r;display:flex;gap:8px;flex-wrap:wrap;margin:-6px 0 16px;padding:0;max-width:560px}
+.rules li{counter-increment:r;display:flex;align-items:center;gap:6px;background:rgba(10,20,60,.55);color:#f4f6ff;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 12px 5px 6px;font-size:13.5px}
+.rules li::before{content:counter(r);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--gold,#ffd23f);color:#2d2a22;font-weight:700;font-size:12px}
+.st-new.first{animation:first-bounce 1s ease-in-out infinite;background:var(--accent);color:var(--accent-ink)}
+@keyframes first-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@media (max-height:520px){.rules{margin:4px 0 2px;gap:4px}.rules li{font-size:11px;padding:2px 8px 2px 3px}.rules li::before{width:15px;height:15px;font-size:10px}}

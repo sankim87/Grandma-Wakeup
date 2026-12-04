@@ -324,7 +324,7 @@ async function playStageIntro() {
   await cutWait(900); if (!alive()) return finishCut(tk);
   faceShot(1.7, 1.05); halmae.expr('stir', .25); audio.sfx('stir');
   await cutWait(350); if (!alive()) return finishCut(tk);
-  const line = stage.id === 5 ? LINES.stage5Start : stage.goal === 'sabotage' ? LINES.chulsoo : stage.goal === 'melody' ? LINES.grandpa : (LINES.talk[save.variant] || LINES.talk.both);
+  const line = stage.id === 1 && !save.tutDone ? '시끄러우면… 깬다잉… 쿨쿨…' : stage.id === 5 ? LINES.stage5Start : stage.goal === 'sabotage' ? LINES.chulsoo : stage.goal === 'melody' ? LINES.grandpa : (LINES.talk[save.variant] || LINES.talk.both);
   cutBars(true, line); audio.sfx('mumble');
   await cutWait(1500); if (!alive()) return finishCut(tk);
   halmae.expr('sleep', .4); cutBars(true);
@@ -399,12 +399,13 @@ function drawDirt(g, w, h, height) {
     g.strokeStyle = height ? 'rgba(20,20,20,.6)' : 'rgba(110,84,54,.22)'; g.lineWidth = .8 + r() * 1.4; g.beginPath();
     let x = r() * w, y = r() * h; g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (r() - .5) * 40; y += (r() - .5) * 18; g.lineTo(x, y); } g.stroke();
   }
-  for (let i = 0; i < 520; i++) { // 자갈
-    const x = r() * w, y = r() * h, rx = 2 + r() * 6, ry = rx * (.55 + r() * .35), a = r() * 3, tone = 120 + r() * 70;
+  for (let i = 0; i < 520; i++) { // 자갈 (17차: 밝은 자갈이 색종이처럼 보여서 수를 절반, 색을 흙 쪽으로)
+    const x = r() * w, y = r() * h, rx = 2 + r() * 6, ry = rx * (.55 + r() * .35), a = r() * 3, tone = 110 + r() * 50;
+    if (i % 2) continue;
     if (height) { g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, 7); g.fill(); continue; }
     g.fillStyle = 'rgba(70,52,30,.28)'; g.beginPath(); g.ellipse(x + 1.6, y + 1.8, rx, ry, a, 0, 7); g.fill();
     g.fillStyle = `rgb(${tone},${tone * .93},${tone * .82})`; g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, 7); g.fill();
-    g.fillStyle = 'rgba(255,250,235,.45)'; g.beginPath(); g.ellipse(x - rx * .3, y - ry * .35, rx * .45, ry * .35, a, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,250,235,.22)'; g.beginPath(); g.ellipse(x - rx * .3, y - ry * .35, rx * .45, ry * .35, a, 0, 7); g.fill();
   }
   if (!height) for (let i = 0; i < 60; i++) { // 지푸라기
     g.strokeStyle = `rgba(${200 + r() * 40},${170 + r() * 30},${90 + r() * 30},.55)`; g.lineWidth = 1.2; g.beginPath();
@@ -454,26 +455,31 @@ const ground = new THREE.Group(); world.add(ground);
     if (side === 1) return [YARD.maxX + .2 + r() * .5, EAVE.minZ + t * (YARD.maxZ - EAVE.minZ + .6)];
     const x = YARD.minX + t * (YARD.maxX - YARD.minX); return Math.abs(x) < 1.3 ? null : [x, YARD.maxZ + .35 + r() * .45]; };
   for (let i = 0; i < 170; i++) { const p = edge(); if (p) tuft.push(p); }
-  for (let i = 0; i < 22; i++) tuft.push([YARD.minX + r() * (YARD.maxX - YARD.minX), YARD.minZ + r() * (YARD.maxZ - YARD.minZ)].map((v, k) => v * (k ? 1 : 1)));
+  for (let i = 0; i < 8; i++) tuft.push([YARD.minX + r() * (YARD.maxX - YARD.minX), YARD.minZ + r() * (YARD.maxZ - YARD.minZ)].map((v, k) => v * (k ? 1 : 1)));
   for (let i = 0; i < 140; i++) { const p = edge(); if (p) pebble.push(p); }
-  for (let i = 0; i < 40; i++) pebble.push([YARD.minX + r() * (YARD.maxX - YARD.minX), EAVE.minZ + r() * (YARD.maxZ - EAVE.minZ)]);
-  const bladeGeo = new THREE.ConeGeometry(.035, .32, 4); bladeGeo.translate(0, .16, 0);
+  for (let i = 0; i < 12; i++) pebble.push([YARD.minX + r() * (YARD.maxX - YARD.minX), EAVE.minZ + r() * (YARD.maxZ - EAVE.minZ)]);
+  // 17차: 뾰족한 가시처럼 보이던 풀잎을 낮고 넓게 바꾸고, 포기마다 둥근 덤불을 하나씩 깔아요
+  const bladeGeo = new THREE.ConeGeometry(.05, .24, 5); bladeGeo.translate(0, .12, 0);
   const bladeMat = new THREE.MeshStandardMaterial({ color: '#6f9a46', roughness: .9, flatShading: true });
   const blades = new THREE.InstancedMesh(bladeGeo, bladeMat, tuft.length * 5); const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), P = new THREE.Vector3(), C = new THREE.Color();
   let n = 0;
   for (const [x, z] of tuft) for (let k = 0; k < 5; k++) {
-    E.set((r() - .5) * .7, r() * 6.28, (r() - .5) * .7); Q.setFromEuler(E); const h = .6 + r() * .9; S.set(1, h, 1); P.set(x + (r() - .5) * .18, 0, z + (r() - .5) * .18);
+    E.set((r() - .5) * 1.0, r() * 6.28, (r() - .5) * 1.0); Q.setFromEuler(E); const h = .5 + r() * .6; S.set(1, h, 1); P.set(x + (r() - .5) * .18, 0, z + (r() - .5) * .18);
     blades.setMatrixAt(n, M.compose(P, Q, S)); blades.setColorAt(n, C.setHSL(.22 + r() * .06, .45, .32 + r() * .14)); n++;
   }
   blades.castShadow = true; blades.receiveShadow = true; ground.add(blades);
+  const bushGeo = new THREE.IcosahedronGeometry(.13, 1);
+  const bushes = new THREE.InstancedMesh(bushGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .95, flatShading: true }), tuft.length);
+  tuft.forEach(([x, z], i) => { const k = .7 + r() * .6; S.set(k * 1.2, k * .7, k); Q.identity(); P.set(x, .03, z); bushes.setMatrixAt(i, M.compose(P, Q, S)); bushes.setColorAt(i, C.setHSL(.24 + r() * .05, .42, .3 + r() * .1)); });
+  bushes.castShadow = true; bushes.receiveShadow = true; ground.add(bushes);
   const pebGeo = new THREE.DodecahedronGeometry(.06, 0);
   const pebs = new THREE.InstancedMesh(pebGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .9, flatShading: true }), pebble.length);
-  pebble.forEach(([x, z], i) => { E.set(r() * 3, r() * 3, r() * 3); Q.setFromEuler(E); const k = .5 + r() * 1.3; S.set(k, k * .55, k * (.7 + r() * .4)); P.set(x, .01, z); pebs.setMatrixAt(i, M.compose(P, Q, S)); pebs.setColorAt(i, C.setHSL(.08, .08 + r() * .08, .5 + r() * .2)); });
+  pebble.forEach(([x, z], i) => { E.set(r() * 3, r() * 3, r() * 3); Q.setFromEuler(E); const k = .5 + r() * 1.3; S.set(k, k * .55, k * (.7 + r() * .4)); P.set(x, .01, z); pebs.setMatrixAt(i, M.compose(P, Q, S)); pebs.setColorAt(i, C.setHSL(.08, .1 + r() * .08, .36 + r() * .12)); });
   pebs.receiveShadow = true; pebs.castShadow = true; ground.add(pebs);
   // 낙엽 몇 장 (감나무 잎 색)
   const leafGeo = new THREE.PlaneGeometry(.12, .07); leafGeo.rotateX(-Math.PI / 2);
-  const leaves = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .8, side: THREE.DoubleSide }), 60);
-  for (let i = 0; i < 60; i++) { E.set((r() - .5) * .3, r() * 6.28, (r() - .5) * .3); Q.setFromEuler(E); S.set(1, 1, 1); P.set(YARD.minX + r() * (YARD.maxX - YARD.minX), .012, EAVE.minZ + r() * (YARD.maxZ - EAVE.minZ)); leaves.setMatrixAt(i, M.compose(P, Q, S)); leaves.setColorAt(i, C.set(['#c9772f', '#b5562a', '#d9a441', '#8a6a2a'][i % 4])); }
+  const leaves = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .8, side: THREE.DoubleSide }), 16); // 17차: 60장 → 16장
+  for (let i = 0; i < 16; i++) { E.set((r() - .5) * .3, r() * 6.28, (r() - .5) * .3); Q.setFromEuler(E); S.set(1, 1, 1); P.set(YARD.minX + r() * (YARD.maxX - YARD.minX), .012, EAVE.minZ + r() * (YARD.maxZ - EAVE.minZ)); leaves.setMatrixAt(i, M.compose(P, Q, S)); leaves.setColorAt(i, C.set(['#9a6a3a', '#8a5a2e', '#a88a4a', '#7a6a3a'][i % 4])); }
   leaves.receiveShadow = true; ground.add(leaves);
 }
 
@@ -1178,7 +1184,7 @@ const TIMES = {
   morning: { sky: ['#a9d4f0', '#e4f0ee', '#fff3dc'], fog: '#e6eee6', sun: ['#fff0d8', .9], pos: [-9, 4.6, 7], hemi: ['#e8f1ff', '#9c8a62', 1.05], fill: '#d6e4ff', exp: 1.04 },
   noon: null,
   afternoon: { sky: ['#8fb8e0', '#f2cfa0', '#ffc98a'], fog: '#f0cfa4', sun: ['#ffb060', 1.12], pos: [9, 4.2, 5], hemi: ['#ffd9a8', '#7a5a38', .72], fill: '#a8b6ff', exp: 1.0 },
-  cloudy: { sky: ['#6f7a8a', '#a2abb4', '#c4c7c2'], fog: '#b4bab9', sun: ['#dde6f0', .38], pos: [-4, 9, 4], hemi: ['#d0d8e2', '#6a6a62', 1.15], fill: '#b4c2d8', exp: .9 },
+  cloudy: { sky: ['#7a8596', '#aab3bc', '#cacdc8'], fog: '#bcc2c1', sun: ['#e4ecf4', .55], pos: [-4, 9, 4], hemi: ['#d8e0ea', '#76766c', 1.35], fill: '#bccadf', exp: 1.0 }, // 17차: 흐린 날이 너무 어두웠어요
 };
 let timeOfDay = 'noon';
 function setTime(time) {
@@ -2361,7 +2367,7 @@ function showSelect() {
     b.style.setProperty('--i', shown.indexOf(s));
     b.disabled = locked;
     b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon">${locked ? ICONS.lock : ICONS[s.goal] || ICONS.basket}</i>${s.sunset ? '<i class="st-sun"></i>' : ''}${s.rainAt ? '<i class="st-rain"></i>' : ''}</span>`
-      + `<span class="st-num">${s.id}</span>${fresh ? '<span class="st-new">도전!</span>' : ''}${(save.wacky[s.id] || []).length ? `<span class="st-wacky" title="${save.wacky[s.id].map(k => WACKY[k]).join(', ')}">기상천외</span>` : ''}`
+      + `<span class="st-num">${s.id}</span>${fresh ? (s.id === 1 && !Object.keys(save.stars).length ? '<span class="st-new first">여기부터!</span>' : '<span class="st-new">도전!</span>') : ''}${(save.wacky[s.id] || []).length ? `<span class="st-wacky" title="${save.wacky[s.id].map(k => WACKY[k]).join(', ')}">기상천외</span>` : ''}`
       + `<span class="st-body"><b>${s.name}</b><em class="st-goal">${locked ? '앞 판을 깨면 열려요' : g.goal}</em><small>${locked ? '' : s.brief}</small></span>`
       + `<span class="s">${[1, 2, 3].map(n => `<i class="${got.includes(n) ? 'on' : ''}">★</i>`).join('')}</span>`;
     b.onmouseenter = () => { if (!locked) audio.sfx('tick'); };
