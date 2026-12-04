@@ -1,7 +1,7 @@
 // 게임 규칙과 물리 시뮬레이션이에요. 화면 그리기와 완전히 분리되어 있어서,
 // 같은 배치를 넣으면 언제나 같은 결과가 나와요 (Rapier 결정론 빌드 + 고정 시간 간격 1/60초).
 import RAPIER from '../vendor/rapier/rapier.mjs';
-import { PROPS, DIRS, TUNE, MATERIALS, PROP_MATERIAL, BUILDINGS } from './defs.js';
+import { PROPS, DIRS, TUNE, MATERIALS, PROP_MATERIAL, BUILDINGS, PRICES } from './defs.js';
 import { YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE } from './stages.js';
 
 export const DT = 1 / 60;
@@ -21,6 +21,7 @@ export function quatOf(rot) { // y축 회전 사원수
 // 장애물의 바닥 사각형 반폭(hx, hz)과 높이
 export function obstacleRect(o) {
   if (o.kind === 'tree') return { hx: .22, hz: .22, r: .2, h: 2.2 };
+  if (o.kind === 'crate') return { hx: .35, hz: .3, h: .45 }; // 12판 사과 상자
   if (o.kind === 'counter') return o.axis === 'z' ? { hx: .3, hz: .7, h: .75 } : { hx: .7, hz: .3, h: .75 }; // 11판 좌판 진열대
   if (o.kind === 'wood') return o.axis === 'z' ? { hx: .25, hz: .55, h: .55 } : { hx: .55, hz: .25, h: .55 };
   const L = (o.len || 2) / 2; // wall
@@ -149,6 +150,7 @@ export function createSim(stage, placements) {
   }
 
   // 소품
+  S.cost = placements.filter(p => !p.fixed && !p.rig).reduce((n, p) => n + (PRICES[p.type] || 0), 0); // 12판 엽전
   placements.forEach((p, i) => {
     const def = PROPS[p.type];
     const e = { id: i, kind: 'prop', type: p.type, p, def, covered: 0, cooldown: 0, active: false, tag: p.tag, fixedProp: !!p.fixed, rig: !!p.rig,
@@ -273,6 +275,11 @@ export function createSim(stage, placements) {
         e.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x, 0, p.z).setRotation(q));
         collider(RAPIER.ColliderDesc.cuboid(.36, .42, .8).setTranslation(0, .42, 0), e.body, e);
         e.kinematic = true; e.dir = DIRS[p.rot];
+        break;
+      }
+      case 'phone': { // 공중전화 부스: 움직이지 않아요. 부딪히면 수화기가 내려와요
+        const b = fixed(e, p.x, 0, p.z, p.rot);
+        collider(RAPIER.ColliderDesc.cuboid(.48, 1.12, .48).setTranslation(0, 1.12, 0), b, e);
         break;
       }
       case 'kimchi': { // 포기김치: 묵직하고 잘 안 튀어요
@@ -753,6 +760,7 @@ export function createSim(stage, placements) {
         case 'bike': if (o && o.body) { if (o.body.mass() > TUNE.bikeTopple) topple(e); else ringBell(e); } break;
         case 'tv': if (o && o.body) tvOn(e); break;
         case 'tiller': if (o && o.body) startTiller(e, o); break;
+        case 'phone': if (o && o.body && !e.offHook && !e.ringing) { e.offHook = true; S.offHookAt = S.t; activate(e); noise(e, e.def.noise, e.p.x, e.p.z); emit({ kind: 'offhook', id: e.id }); } break;
         case 'walker':
           if (o && o.body && o.kind === 'prop' && !o.inBasket && speed >= TUNE.walkerHit && e.cooldown <= 0) dash(e);
           break;
@@ -881,6 +889,10 @@ export function createSim(stage, placements) {
     for (const e of ents) if (e.type === 'dog') dogStep(e, all);
     mosqStep();
     millStep();
+    if (stage.ringAt != null && !S.rang && t + 1e-9 >= stage.ringAt) { // 12판 공중전화 벨
+      S.rang = true; const ph = ents.find(e => e.type === 'phone');
+      if (ph && !ph.offHook) { ph.ringing = true; noise(ph, TUNE.phoneRing, HALMAE_HEAD.x, HALMAE_HEAD.z, true); emit({ kind: 'ring', id: ph.id }); }
+    }
     for (const e of ents) if (e.type === 'tiller') tillerStep(e);
     // 펌프 물줄기와 주전자
     for (const pump of S.buildings) {
@@ -972,6 +984,7 @@ export function createSim(stage, placements) {
   function inEave(c) { return c.x > EAVE.minX && c.x < EAVE.maxX && c.z > EAVE.minZ && c.z < EAVE.maxZ; }
   function checkGoal() {
     const t = S.t;
+    if (stage.budget != null && S.cost > stage.budget) { finish(false, 'budget'); return; }
     switch (stage.goal) {
       case 'basket': {
         const b = stage.basket;
@@ -1041,6 +1054,9 @@ export function createSim(stage, placements) {
         else S.onPallet = null;
         break;
       }
+      case 'phone': // 12판: 벨이 울리기 전에 수화기를 내리고 1초 지나면 성공
+        if (S.offHookAt != null && t >= S.offHookAt + 1) finish(true, 'goal');
+        break;
       case 'defuse': { // 주전자: 불을 끄면 1초 뒤 성공, 덮어서 버티면 다 울린 뒤 성공
         if (S.doused && !S.whistled) { S.dousedAt ??= t; if (t >= S.dousedAt + 1) finish(true, 'goal'); }
         else if (S.whistled && t >= stage.boilAt + TUNE.whistleTime) finish(true, 'goal');
@@ -1053,7 +1069,7 @@ export function createSim(stage, placements) {
   S.step = step;
   S.halmae = halmae;
   S.stats = () => ({
-    maxGauge: S.maxGauge, rattles: S.rattles, chain: S.chain.length,
+    maxGauge: S.maxGauge, rattles: S.rattles, chain: S.chain.length, cost: S.cost,
     chainTypes: [...new Set(S.chain)].sort(),
     chainAll: [...S.chain].sort(),
     order: [...S.chain],
@@ -1082,6 +1098,7 @@ export function starsFor(stage, result, stats, solvedSignatures) {
       (s3.kind === 'noWhistle' && !stats.whistled) ||
       (s3.kind === 'noWrong' && !stats.wrong) ||
       (s3.kind === 'rigAll' && stats.rigAll) ||
-      (s3.kind === 'hands' && stats.hands <= s3.max)) stars.push(3);
+      (s3.kind === 'hands' && stats.hands <= s3.max) ||
+      (s3.kind === 'cost' && stats.cost <= s3.max)) stars.push(3);
   return { stars, signature };
 }

@@ -122,4 +122,12 @@ export const SOLUTIONS = {
       { type: 'darai', x: .8, z: 1.2, rot: 0 },
       { type: 'darai', x: -3.9, z: 1.2, rot: 0 }] },
   ],
+  12: [
+    { name: '6냥: 선풍기(3) → 다라이(2) → 고무신(1)이 깡충 뛰어 부스를 침', props: [
+      { type: 'fan', x: 0, z: -.4, rot: 6, opt: 'on', power: 3 },
+      { type: 'darai', x: -1, z: -.4, rot: 0 },
+      { type: 'gomusin', x: -1.9, z: -.8, rot: 6 }] },
+    { name: '1냥: 도시락을 세게 던져 사과 상자를 넘겨 부스를 맞힘', props: [
+      { type: 'dosirak', x: -.3, z: -1.4, rot: 6, throwPower: 3, throwAt: 0 }] },
+  ],
 };
