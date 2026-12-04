@@ -34,6 +34,7 @@ export const STAGES = [
     ],
     star3: { kind: 'maxGauge', below: 20, text: '할매 잠 게이지가 20을 넘지 않아요' },
     hint: '장작더미가 다라이 길을 막아요. 고무신을 하나 더 놓고 "던지기"로 고정 고무신을 맞혀 보세요.',
+    tip: { target: '#throw-power', text: '"던지기"를 누르면 고무신을 손으로 던져요. 누를 때마다 끔 → 약 → 중 → 강으로 바뀌어요(이 판은 손 1번).' }, // 16차 A2
   },
   {
     id: 3, time: 'noon', chapter: 1, name: '조용한 방송', goal: 'broadcast',
@@ -47,6 +48,7 @@ export const STAGES = [
     ],
     star3: { kind: 'noRattle', text: '장독 뚜껑이 한 번도 울리지 않아요' },
     hint: '감나무가 앞을 막아요. 옆에서 몸빼를 날려 확성기 기둥을 덮어 보세요.',
+    tip: { target: '#drawer .card[data-type="mompe"]', text: '몸빼를 확성기 바로 위로 날려 보내 덮으면, 방송 소리가 절반이 돼요.' }, // 16차 A2
   },
   {
     id: 4, time: 'cloudy', chapter: 1, name: '소나기 전에', goal: 'eave', rainAt: 16,

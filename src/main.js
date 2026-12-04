@@ -1076,6 +1076,7 @@ function canPlace(pl, ignore) {
 
 // ── 스테이지 시작 ──
 async function loadStage(id) {
+  clearDiag(); diag = null;
   stopPlay(true);
   for (const it of [...items]) removeItem(it);
   stage = STAGES.find(s => s.id === id);
@@ -1229,6 +1230,7 @@ function renderHud() {
   selectItem(null);
   briefFirstVisit();
   tutStart();
+  $('hint-btn').classList.toggle('pulse', (failCount[stage.id] || 0) >= 2);
   requestAnimationFrame(resize);
 }
 // 9판 악보 칸
@@ -1753,6 +1755,7 @@ function togglePlay() {
 function placements() { return items.map(i => ({ ...i.pl, fixed: i.fixed })); }
 let reactState = null;
 function startPlay() {
+  noiseBy.clear(); clearDiag(); if (tut.ghostFor === -2) tutGhost(-1);
   selectItem(null);
   sim = createSim(stage, placements());
   sim.processed = 0;
@@ -1932,6 +1935,7 @@ function handleEvent(e) {
       break;
     }
     case 'noise': {
+      if (e.type) { const k = e.id ?? e.type; const n = noiseBy.get(k) || { type: e.type, id: e.id, sum: 0 }; n.sum += e.amount; noiseBy.set(k, n); }
       if (e.amount >= 2) ripple(e.x, e.z, Math.min(2.2, .4 + e.amount / 25), '#eab308', .7, .035);
       halmaeReact(e);
       break;
@@ -2260,6 +2264,7 @@ async function onEnd(e) {
   }[e.reason];
   if (reasonText) msg = reasonText;
   if (msg === quote) msg = '';
+  msg = [msg, diagnose(result.ok, e)].filter(Boolean).join('\n');
   tutResult(result.ok);
   showResult(result.ok, stars, msg, signature, stats, quote, e);
 }
@@ -2295,6 +2300,7 @@ function showResult(ok, stars, msg, signature, stats, quote = '', e = {}) {
   let extra = ok ? `\n이번 연쇄: ${stats.order.map(t => PROPS[t]?.name || t).join(' → ')}` : '';
   const tutNote = tut.justDone; if (tut.justDone) { tut.justDone = false; extra += '\n잘했어요! 할매 잠 게이지가 낮을수록 할매가 푹 자요. 별 3개는 서로 다른 연쇄로 모아요.'; }
   $('result-msg').classList.toggle('tut-note', tutNote);
+  $('result-msg').classList.toggle('diag', !ok && !!msg);
   $('result-msg').textContent = [msg, extra.trim()].filter(Boolean).join('\n');
   const next = $('result-next');
   next.classList.toggle('hidden', !ok);
@@ -2302,7 +2308,8 @@ function showResult(ok, stars, msg, signature, stats, quote = '', e = {}) {
   $('result').classList.remove('hidden');
   stars.forEach((n, i) => setTimeout(() => audio.sfx('star'), 200 + i * 220));
 }
-$('result-retry').onclick = () => { stopPlay(); };
+$('result-retry').onclick = () => { stopPlay(); showDiag(); };
+$('result-peek').onclick = () => { stopPlay(); showDiag(); peekHint(); };
 $('result-next').onclick = async () => {
   $('result').classList.add('hidden');
   if (stage.id < STAGES.length) await loadStage(stage.id + 1);
@@ -2739,7 +2746,7 @@ function tutPlace() { // 코치 말풍선을 지금 할 곳 바로 위에 붙여
   el.style.left = x + 'px'; el.style.top = y + 'px';
 }
 function tutTick() {
-  if (!tut.on) return;
+  if (!tut.on) { tipTick(); return; }
   const hide = mode !== 'edit' || cut.on || !$('select').classList.contains('hidden');
   $('coach').classList.toggle('hidden', hide);
   if (hide) return;
@@ -2762,6 +2769,80 @@ function tutResult(ok) {
   if (!tut.on) return;
   tutStop(); save.tutDone = true; writeSave(); tut.justDone = ok;
 }
-$('coach-skip').onclick = () => { audio.sfx('click'); save.tutDone = true; writeSave(); tutStop(); if (stage) { briefForce = true; syncBrief(); } };
+$('coach-skip').onclick = () => { if (tipOn) { tipTick.done?.(); return; } audio.sfx('click'); save.tutDone = true; writeSave(); tutStop(); if (stage) { briefForce = true; syncBrief(); } };
 $('tut-again').onclick = () => { save.tutDone = false; writeSave(); toast('1판에 들어가면 따라 하기가 다시 나와요', 2200); };
+// ── 16차: 실패했을 때 돕기 ──
+// C1 목표 물건이 멈춘 자리와 남은 거리, C3 할매를 깨운 소품, C2 같은 판 실패 횟수에 따라 힌트를 키워요.
+const noiseBy = new Map();
+const failCount = {};
+let diag = null; // { x, z, text } 되감은 뒤 마당에 남길 표시
+const diagFx = new THREE.Group(); scene.add(diagFx);
+function clearDiag() { for (const o of [...diagFx.children]) { diagFx.remove(o); o.traverse(m => { m.geometry?.dispose(); if (m.material) { m.material.map?.dispose(); m.material.dispose(); } }); } }
+function diagnose(ok, e) {
+  diag = null;
+  if (ok) { failCount[stage.id] = 0; $('hint-btn').classList.remove('pulse'); $('result-peek').classList.add('hidden'); return ''; }
+  const n = failCount[stage.id] = (failCount[stage.id] || 0) + 1;
+  const lines = [];
+  if (e.reason === 'woke' || e.reason === 'woke-without-pop') {
+    if (stage.goal !== 'wake') {
+      let top = null; for (const v of noiseBy.values()) if (!top || v.sum > top.sum) top = v;
+      if (top && PROPS[top.type]) {
+        lines.push(`가장 시끄러웠던 소품: ${PROPS[top.type].name}(소음 ${Math.round(top.sum)})`);
+        const it = (typeof top.id === 'number' && items[top.id]?.pl.type === top.type ? items[top.id] : null) || items.find(i => i.pl.type === top.type); // 시뮬레이션 id = 배치 순서
+        if (it) diag = { x: it.pl.x, z: it.pl.z, text: '시끄러운 곳', color: '#dc2626' };
+      }
+    }
+  } else if (['basket', 'stone', 'sabotage'].includes(stage.goal)) {
+    const ms = missionOf(stage);
+    if (ms.length === 2) {
+      const d = Math.hypot(ms[0].p.x - ms[1].p.x, ms[0].p.z - ms[1].p.z);
+      const goal = stage.goal === 'stone' ? '댓돌' : '소쿠리';
+      const what = { basket: '몸빼', stone: '고무신', sabotage: '놋주발' }[stage.goal];
+      lines.push(`${what}가 ${goal}까지 ${d.toFixed(1)} m 모자랐어요.`);
+      diag = { x: ms[0].p.x, z: ms[0].p.z, text: '여기서 멈춤', color: '#ea580c' };
+    }
+  }
+  if (n >= 2) { $('hint-btn').classList.add('pulse'); lines.push(n >= 3 ? '어렵다면 "한 수 보기"로 소품 하나의 자리를 볼 수 있어요.' : '안내 칸의 "힌트 보기"를 눌러 보세요.'); }
+  $('result-peek').classList.toggle('hidden', n < 3);
+  return lines.join('\n');
+}
+function showDiag() {
+  clearDiag(); if (!diag || mode !== 'edit') return;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.34, .44, 36), new THREE.MeshBasicMaterial({ color: diag.color, transparent: true, opacity: .85, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(diag.x, .06, diag.z); ring.renderOrder = 6; diagFx.add(ring);
+  const l = label(diag.text, diag.color); l.scale.multiplyScalar(.75); l.position.set(diag.x, .75, diag.z); diagFx.add(l);
+}
+async function peekHint() {
+  const { SOLUTIONS } = await import('../tools/solutions.js');
+  const sol = SOLUTIONS[stage.id]?.[0]; if (!sol) return;
+  // 아직 안 맞춘 소품 하나만 보여 줘요(정답을 통째로 주지 않아요)
+  const t = sol.props.find(p => !items.some(i => !i.fixed && i.pl.type === p.type && Math.hypot(i.pl.x - p.x, i.pl.z - p.z) < .3)) || sol.props[0];
+  if (!t) { toast('이 판은 장치를 옮겨서 풀어요. 힌트를 열어 보세요', 2600); return; }
+  await tutGhostAt(t);
+  toast(`${PROPS[t.type].name}를 반투명한 자리에, 같은 방향으로 놓아 보세요`, 3200);
+}
+async function tutGhostAt(t) {
+  if (tut.ghost) { removeItem(tut.ghost); tut.ghost = null; }
+  const g = await makeItem({ ...t, y: 0, opt: t.opt || PROPS[t.type].options?.[0][0] }, false);
+  g.group.traverse(o => { if (o.isMesh) { o.material = (Array.isArray(o.material) ? o.material[0] : o.material).clone(); o.material.transparent = true; o.material.opacity = .55; o.material.depthWrite = false; o.castShadow = false; } });
+  applyPose(g); g.ring.visible = true; tut.ghost = g; tut.ghostFor = -2;
+}
+// 16차 A2: 2·3판처럼 새 장치가 처음 나오는 판에서는, 그 장치 단추가 보일 때 한 번만 짧게 알려 줘요.
+let tipOn = false;
+function tipTick() {
+  const t = stage?.tip, el = $('coach');
+  const seen = !t || (save.tipSeen ||= []).includes(stage.id);
+  const tg = !seen && document.querySelector(t.target);
+  const vis = tg && tg.offsetParent && !tg.classList.contains('hidden') && mode === 'edit' && !cut.on && $('select').classList.contains('hidden');
+  if (!vis) { if (tipOn) { el.classList.add('hidden'); tipOn = false; tg?.classList.remove('tut-focus'); } return; }
+  if (!tipOn) {
+    tipOn = true; $('coach-step').textContent = '새 장치'; $('coach-text').textContent = t.text; $('coach-skip').textContent = '알겠어요';
+    el.classList.remove('hidden'); tg.classList.add('tut-focus');
+    const done = () => { save.tipSeen.push(stage.id); writeSave(); tg.classList.remove('tut-focus'); el.classList.add('hidden'); tipOn = false; $('coach-skip').textContent = '따라 하기 건너뛰기'; tg.removeEventListener('pointerdown', done); };
+    tg.addEventListener('pointerdown', done, { once: true }); tipTick.done = done;
+  }
+  const r = tg.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  el.style.top = (r.top - h - 12 < 8 ? r.bottom + 12 : r.top - h - 12) + 'px';
+}
 boot();

@@ -560,3 +560,7 @@ body.tut #drawer .card:not(.tut-focus),body.tut #play:not(.tut-focus){opacity:.4
 @media (max-height:520px) and (max-width:720px){.zones{display:none}}
 @media (max-height:520px){#result-msg.tut-note{display:block;font-size:12px;line-height:1.4;margin:4px 0}}
 @media (max-height:520px){.result-card:has(#result-msg.tut-note) .result-quote{display:none}}
+/* 16차 C2: 두 번 실패하면 "힌트 보기"가 반짝여요 */
+#hint-btn.pulse{animation:hint-pulse 1.2s ease-in-out infinite;font-weight:700}
+@keyframes hint-pulse{0%,100%{color:var(--go)}50%{color:var(--gold,#ffd23f)}}
+@media (max-height:520px){#result-msg.diag{display:block;font-size:12px;line-height:1.4;margin:4px 0}.result-card:has(#result-msg.diag) .star-list{display:none}}
