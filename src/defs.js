@@ -120,6 +120,19 @@ export const PROPS = {
     output: '손잡이가 확 솟아서 손잡이 끝에 놓인 물건을 앞으로 던져요',
     noise: 6, footprint: [[0, -.1, .55], [0, .85, .22]],
   },
+  // 3장
+  tiller: {
+    name: '경운기', asset: 'tiller', fn: 'createTiller', opts: { proportions: 'metric' }, scale: .72,
+    input: '무언가 부딪히면 시동이 걸려요',
+    output: '"탈탈탈" 2.4초 동안 보는 쪽으로 약 1.4 m 밀고 가요. 온 동네에 다 들리는 소리예요(60, 그 뒤 0.5초마다 12)',
+    noise: 60, footprint: [[0, -.45, .42], [0, .45, .42]],
+  },
+  sack: {
+    name: '쌀자루', proc: true,
+    input: '무겁고(1.5 kg) 잘 안 미끄러져요',
+    output: '경운기로 밀거나 뻥튀기 폭발로 날려야 움직여요',
+    noise: 3, footprint: [[0, 0, .32]],
+  },
   gate: {
     name: '철대문', proc: true,
     input: '무언가 부딪히면',
@@ -155,10 +168,10 @@ export const MATERIALS = {
 };
 export const PROP_MATERIAL = {
   fan: 'metal', mompe: 'cloth', speaker: 'metal', gomusin: 'rubber', popper: 'metal',
-  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic', tv: 'wood', dog: 'wood', bike: 'metal', cart: 'metal', gate: 'metal', jug: 'plastic',
+  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic', tv: 'wood', dog: 'wood', bike: 'metal', cart: 'metal', gate: 'metal', jug: 'plastic', tiller: 'metal', sack: 'cloth',
 };
 
-export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban', 'tv', 'dog'];
+export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban', 'tv', 'dog', 'tiller'];
 
 export const TUNE = {
   windRange: 3, swingPeriod: 4, windCos: .82, windForce: 7.5, windTop: 2.1,
@@ -187,5 +200,7 @@ export const TUNE = {
   mosqSpeed: 1.1, mosqNoise: 1.5, mosqGap: .5, mosqTime: 6, mosqBite: 5, // 모기: 0.5초마다 소음 1.5(1초에 3), 6초 버티면 물고 +5
   humCalm: 6, harmonyWindow: 3, harmonyCalm: 20, // 빈 장독: 한 번 울릴 때 −6, 3초 안에 3개면 화음 −20
   dogMass: .7, dogReach: .5, dogFront: .78, dogDelay: .35, dogTossFwd: 2.6, dogTossUp: 3.4, dogFetchMax: 3, barkNoise: 14,
+  // 3장 10판: 경운기(속도 m/s, 달리는 시간, 시동 소리, 0.5초마다 탈탈 소리), 방앗간 쿵더쿵(소리 숨김 창 길이)
+  tillerSpeed: .6, tillerTime: 2.4, tillerNoise: 60, tillerPutt: 12, tillerPuttGap: .5, millLen: 3, sackMass: 1.5,
   jugFwd: 4.4, jugBack: 4.2, jugMass: 2, flingUp: 3.5, flingFwd: 1.4, flingReach: .42, cartHandle: 1.5,
 };

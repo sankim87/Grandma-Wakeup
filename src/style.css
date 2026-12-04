@@ -571,3 +571,6 @@ body.tut #drawer .card:not(.tut-focus),body.tut #play:not(.tut-focus){opacity:.4
 .st-new.first{animation:first-bounce 1s ease-in-out infinite;background:var(--accent);color:var(--accent-ink)}
 @keyframes first-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 @media (max-height:520px){.rules{margin:4px 0 2px;gap:4px}.rules li{font-size:11px;padding:2px 8px 2px 3px}.rules li::before{width:15px;height:15px;font-size:10px}}
+
+#event-chip.mill-on { background: #f59e0b; color: #3b2106; animation: millPulse .5s ease-in-out infinite alternate; }
+@keyframes millPulse { from { transform: scale(1); } to { transform: scale(1.06); } }

@@ -133,12 +133,32 @@ export const STAGES = [
     star3: { kind: 'hands', max: 1, text: '손으로 1번만 던져요' },
     hint: '깡은 도시락, 따르릉은 짐자전거 벨, 쨍은 돌담에 세게 던진 놋주발이에요. 쓰러진 자전거의 말통이 TV를 치게 해 보세요.',
   },
+  // 3장 읍내 장날: 할매는 시장 골목 평상에서 졸아요(자리와 소리 규칙은 1·2장과 같아요).
+  {
+    id: 10, time: 'noon', chapter: 3, scene: 'market', name: '방앗간 쿵더쿵', goal: 'mask',
+    brief: '장날이에요. 쌀자루를 왼쪽 파렛트까지 옮겨야 해요. 경운기는 시끄럽지만, 방앗간이 "쿵더쿵" 찧는 동안에는 아무 소리도 할매에게 안 들려요.',
+    learn: '방앗간은 8초와 16초에 3초씩 찧어요. 그동안 난 소리는 할매 잠 게이지에 안 올라가요. 경운기는 부딪히면 시동이 걸려서 2.4초 동안 앞으로 밀고 가요.',
+    unlock: ['tiller'], limit: 22, hands: 1,
+    mill: { at: [8, 16], len: 3, zone: { minX: -1.4, maxX: 1.4, minZ: 1.5, maxZ: 3.5 } },
+    pallet: { x: -3.2, z: .9, hx: .6, hz: .45 },
+    obstacles: [],
+    fixtures: [
+      { type: 'tiller', x: -.5, z: .9, rot: 6 },
+      { type: 'sack', x: -1.6, z: .9, rot: 0, tag: 'goal' },
+    ],
+    star3: { kind: 'hands', max: 0, text: '손을 한 번도 안 써요' },
+    hint: '경운기를 쿵더쿵이 시작하는 8초쯤에 깨워 보세요. 방앗간 앞(점선 칸)에 둔 고무신은 쿵더쿵에 맞춰 혼자 뛰어요.',
+  },
 ];
 
 // 장(chapter) 이름. 낮잠 지도에서 장마다 칸을 나눠요.
-export const CHAPTERS = { 1: '1장 마당 낮잠', 2: '2장 뒤뜰과 대문' };
+export const CHAPTERS = { 1: '1장 마당 낮잠', 2: '2장 뒤뜰과 대문', 3: '3장 읍내 장날' };
 // 아직 만들지 않은 판. 낮잠 지도에 잠긴 카드로 미리 보여 줘요.
 export const COMING = [
+  { id: 11, chapter: 3, name: '좌판 정리' },
+  { id: 12, chapter: 3, name: '외상 사절' },
+  { id: 13, chapter: 3, name: '할매 잠꼬대 암호' },
+  { id: 14, chapter: 3, name: '장날 파장' },
 ];
 
 // 7판 잠꼬대 단서. 정답 그릇마다 3줄: 맞는 곳 1줄, 아닌 곳 2줄이에요. 순서는 섞어서 보여 줘요.
@@ -179,6 +199,7 @@ export const LINES = {
     pump: '누가 물 퍼 쓰노…\n물세 아깝다…',
     stove: '주전자 물 다 쫄았나…',
     dog: '누렁아, 고마 짖어라…\n할매 잔다…',
+    tiller: '누가 경운기 시동\n걸었노! 장 다 봤나!',
   },
   whistle: '아이고 시끄러바라!\n주전자 누가 올렸노!',
   douse: '(쿨쿨) …불 껐재?\n연탄 아깝다…',

@@ -152,6 +152,9 @@ const SYNTH = {
   pump: t => { for (let i = 0; i < 3; i++) { tone(out, t + i * .45, { freq: 340, type: 'sawtooth', dur: .18, vol: .05, slide: 1.5, slideTime: .16 }); noise(out, t + i * .45 + .2, { dur: .12, vol: .14, freq: 500, q: 2 }); } },
   bell: t => { for (let i = 0; i < 6; i++) { tone(out, t + i * .07, { freq: 2350, type: 'triangle', dur: .09, vol: .09 }); tone(out, t + i * .07, { freq: 3120, type: 'sine', dur: .07, vol: .05 }); } }, // 따르릉
   trot: t => { [64, 67, 69, 67, 64, 62, 64].forEach((m, i) => { tone(out, t + i * .2, { freq: mtof(m), type: 'triangle', dur: .22, vol: .1 }); tone(out, t + i * .2, { freq: mtof(m - 12), type: 'sine', dur: .2, vol: .06 }); }); }, // 뽕짝 한 소절
+  engine: t => { tone(out, t, { freq: 52, type: 'sawtooth', dur: .5, vol: .12, slide: 1.6, slideTime: .3 }); for (let i = 0; i < 8; i++) noise(out, t + .25 + i * .09, { dur: .06, vol: .16, freq: 180, q: 1.5 }); }, // 경운기 시동 "부르릉 탈탈"
+  putt: t => { for (let i = 0; i < 3; i++) noise(out, t + i * .11, { dur: .06, vol: .1, freq: 160, q: 1.5 }); }, // 탈탈탈
+  mill: t => { for (let i = 0; i < 6; i++) { tone(out, t + i * .5, { freq: i % 2 ? 70 : 58, type: 'sine', dur: .3, vol: .3, slide: .6, slideTime: .25 }); noise(out, t + i * .5, { dur: .14, vol: .22, freq: 240, q: 1 }); } }, // 쿵더쿵
   tvstatic: t => noise(out, t, { dur: 1.2, vol: .28, type: 'highpass', freq: 2200, attack: .02 }),
   handbell: t => { for (let i = 0; i < 4; i++) tone(out, t + i * .16, { freq: i % 2 ? 1560 : 1320, type: 'triangle', dur: .14, vol: .07 }); }, // 두부 장수 종
   buzz: t => tone(out, t, { freq: 190, type: 'sawtooth', dur: 1.6, vol: .025, slide: 1.15, slideTime: 1.6 }),
