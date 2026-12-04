@@ -18,6 +18,8 @@ export const STAGES = [
     fixtures: [{ type: 'mompe', x: -1.6, z: -.4, rot: 0, tag: 'goal' }],
     star3: { kind: 'maxGauge', below: 30, text: '할매 잠 게이지가 30을 넘지 않아요' },
     hint: '감나무가 곧은 길을 막아요. 비스듬한 바람으로 나무를 비켜 간 뒤, 옆바람으로 소쿠리 쪽으로 꺾어 보세요.',
+    // 15차 따라 하기: 처음 하는 사람이 이 자리·방향 그대로 놓으면 성공해요(tools/solutions.js 1판 풀이 1과 같아요).
+    tutorial: [{ type: 'fan', x: -2.2, z: -1.4, rot: 1 }, { type: 'fan', x: .5, z: .6, rot: 6 }],
   },
   {
     id: 2, time: 'noon', chapter: 1, name: '고무신 제자리', goal: 'stone',

@@ -136,13 +136,16 @@ function clampView(v) {
 }
 let hudInset = { top: 20, bottom: 130 };
 function measureHud() {
-  const h = innerHeight, narrow = innerWidth < 720;
+  const h = innerHeight, narrow = innerWidth < 720 && h >= 520; // 15차: 667×375 같은 가로 휴대폰은 낮은 화면 규칙을 따라요
   let topPx = narrow ? 150 : 20, botPx = narrow ? 175 : 130;
   if (!$('hud').classList.contains('hidden')) {
     const top = document.querySelector('#hud .top').getBoundingClientRect();
     const bottom = document.querySelector('#hud .bottom').getBoundingClientRect();
     topPx = narrow ? top.bottom + 4 : h < 520 ? top.bottom - 24 : 20;
     botPx = h - bottom.top + 4;
+    // 15차: 휴대폰 가로(낮은 화면)는 마당이 화면의 40%밖에 안 찼어요. 위·아래 HUD는 모서리에만 있어서,
+    // 마당 앞 끝이 서랍 위쪽에 살짝 걸치게 두고 마당을 더 크게 보여 줘요.
+    if (h < 520 && !narrow) { topPx = Math.max(8, topPx - 30); botPx = Math.round(botPx * .6); }
   }
   hudInset = { top: topPx, bottom: botPx };
 }
@@ -158,7 +161,7 @@ function updateCamera() {
   // 휴대폰 가로처럼 낮은 화면에서는 지붕 끝 대신 마당이 꽉 차게 맞춰요.
   for (const p of (h < 520 ? FIT_PTS.filter((_, i) => i !== 4 && i !== 5) : FIT_PTS)) { tmpV.set(...p).applyMatrix4(camera.matrixWorldInverse); minX = Math.min(minX, tmpV.x); maxX = Math.max(maxX, tmpV.x); minY = Math.min(minY, tmpV.y); maxY = Math.max(maxY, tmpV.y); }
   const usableH = Math.max(120, h - hudInset.top - hudInset.bottom);
-  const scale = Math.max((maxX - minX) / w, (maxY - minY) / usableH) / view.zoom; // 화면 1px당 월드 단위
+  const scale = Math.max((maxX - minX) / w, (maxY - minY) / usableH) / view.zoom / (h < 520 ? 1.15 : 1); // 화면 1px당 월드 단위(휴대폰 가로는 15% 더 가까이)
   const cx = (minX + maxX) / 2 + view.panX, cy = (minY + maxY) / 2 + view.panY;
   const centerPx = hudInset.top + usableH / 2;
   camera.left = cx - w * scale / 2; camera.right = cx + w * scale / 2;
@@ -848,7 +851,12 @@ function placeBubble() {
   const x = (headV.x + 1) / 2 * innerWidth, y = (1 - headV.y) / 2 * innerHeight;
   const bw = el.offsetWidth, bh = el.offsetHeight;
   const left = Math.max(8, Math.min(innerWidth - bw - 8, x - bw * .72));
-  const top = Math.max(hudInset.top + 4, Math.min(innerHeight - hudInset.bottom - bh - 8, y - bh - 18));
+  let top = Math.max(hudInset.top + 4, Math.min(innerHeight - hudInset.bottom - bh - 8, y - bh - 18));
+  // 15차: 위쪽 안내 칸·게이지 칸과 겹치면 그 아래로 내려요(작은 휴대폰에서 말풍선이 안내를 덮었어요)
+  for (const id of ['brief', 'meters-box']) {
+    const r = (id === 'brief' ? $('brief') : document.querySelector('#hud .meters'))?.getBoundingClientRect();
+    if (r && r.width && left < r.right && left + bw > r.left && top < r.bottom && top + bh > r.top) top = Math.min(innerHeight - bh - 8, r.bottom + 6);
+  }
   el.style.transform = `translate(${left}px, ${top}px)`;
   el.style.setProperty('--tail', `${Math.max(18, Math.min(bw - 18, x - left))}px`);
 }
@@ -1203,6 +1211,7 @@ function startClues() {
 const touchUI = matchMedia('(pointer: coarse)').matches;
 function renderHud() {
   $('stage-name').textContent = `${stage.id}. ${stage.name}`;
+  { const gs = $('gauge-star'), on = stage.star3?.kind === 'maxGauge'; gs.classList.toggle('hidden', !on); if (on) gs.style.left = stage.star3.below + '%'; } // 15차 B5: 별 3개 기준선
   $('stage-brief').textContent = stage.brief;
   $('stage-learn').textContent = touchUI ? stage.learn.replace('휠이나 ', '') : stage.learn;
   if (stage.answer && CLUES[stage.answer]) { // 잠꼬대 단서 3줄. 맞는 줄이 늘 첫째가 되지 않게 섞어요.
@@ -1219,6 +1228,7 @@ function renderHud() {
   updatePlayButton();
   selectItem(null);
   briefFirstVisit();
+  tutStart();
   requestAnimationFrame(resize);
 }
 // 9판 악보 칸
@@ -1243,7 +1253,16 @@ function renderDrawer() {
     d.appendChild(c);
   }
   const locked = PROP_ORDER.filter(t => !unlockedTypes(stage.id).includes(t)).length;
-  if (locked) { const s = document.createElement('div'); s.className = 'drawer-empty'; s.textContent = `다음 판에서 소품 ${locked}종이 더 열려요`; d.appendChild(s); }
+  // 15차 B6: 앞 3판은 서랍 빈칸에 "놓기 → 돌리기 → 재생" 3단계를 보여 주고, 한 단계씩 체크해요.
+  if (stage.id <= 3) { const s = document.createElement('ol'); s.className = 'drawer-steps'; s.id = 'drawer-steps'; s.innerHTML = '<li data-k="place">누르거나 끌어서 놓기</li><li data-k="rot">⟳ 버튼으로 돌리기</li><li data-k="play">▶ 재생으로 확인</li>'; d.appendChild(s); }
+  else if (locked) { const s = document.createElement('div'); s.className = 'drawer-empty'; s.textContent = `다음 판에서 소품 ${locked}종이 더 열려요`; d.appendChild(s); }
+  stepsDone.rot = stepsDone.play = false; syncSteps();
+}
+const stepsDone = { rot: false, play: false };
+function syncSteps() {
+  const ol = document.getElementById('drawer-steps'); if (!ol || !stage) return;
+  const done = { place: items.some(i => !i.fixed && !i.rig), rot: stepsDone.rot, play: stepsDone.play };
+  for (const li of ol.children) li.classList.toggle('done', !!done[li.dataset.k]);
 }
 function gaugeInfo(g) {
   if (g >= 99.95) return ['깸!', 'var(--g3)'];
@@ -1253,6 +1272,7 @@ function gaugeInfo(g) {
   return ['깊은 잠', 'var(--g0)'];
 }
 function updateMeters() {
+  syncSteps();
   if (mode === 'edit') $('play').classList.toggle('wait', !!stage && nothingPlaced());
   const g = sim ? sim.gauge : stage.startGauge || 0, t = sim ? sim.t : 0;
   $('gauge-num').textContent = Math.round(g);
@@ -1328,6 +1348,7 @@ function nearGizmo(x, y) {
   return Math.abs(d - R) < .22;
 }
 function rotDragMove(x, y) {
+  stepsDone.rot = true;
   const p = groundAt(x, y); if (!p || !selected) return;
   const ang = Math.atan2(p.x - selected.pl.x, p.z - selected.pl.z);
   const r = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8;
@@ -1374,7 +1395,7 @@ function rotateSelected(dir) {
   if (!canPlace(pl, selected)) { pl.rot = old; toast('돌릴 자리가 없어요'); return; }
   applyPose(selected);
   if (overMoves()) { pl.rot = old; applyPose(selected); movesToast(); return; }
-  audio.sfx('rotate'); saveLayout(); updateMeters();
+  audio.sfx('rotate'); stepsDone.rot = true; saveLayout(); updateMeters();
 }
 $('rot-left').onclick = () => rotateSelected(1);
 $('rot-right').onclick = () => rotateSelected(-1);
@@ -1703,7 +1724,7 @@ $('goal-replay').onclick = () => { audio.sfx('click'); replayGoal(); };
 let briefForce = false;
 function syncBrief() { const open = prefs.briefOpen || briefForce; $('brief').classList.toggle('collapsed', !open); $('brief').classList.toggle('first', briefForce); $('brief-toggle').setAttribute('aria-expanded', !!open); $('brief-toggle').title = open ? '안내 접기' : '안내 펼치기'; requestAnimationFrame(resize); }
 function briefFirstVisit() {
-  briefForce = !!stage && !save.briefSeen.includes(stage.id);
+  briefForce = !!stage && !save.briefSeen.includes(stage.id) && !tutWanted();
   if (briefForce) { save.briefSeen.push(stage.id); writeSave(); }
   syncBrief();
 }
@@ -1716,7 +1737,7 @@ $('menu').innerHTML = UI.map;
 $('rot-left').innerHTML = UI.rotL; $('rot-right').innerHTML = UI.rotR;
 syncMute();
 $('hint-btn').onclick = () => { const h = $('stage-hint'); h.classList.toggle('hidden'); $('hint-btn').textContent = h.classList.contains('hidden') ? '힌트 보기' : '힌트 숨기기'; };
-$('menu').onclick = () => { stopPlay(true); showSelect(); };
+$('menu').onclick = () => { stopPlay(true); tutStop(); showSelect(); };
 
 // 14차 B2: 소품을 하나도 안 놓고 재생하면 14초 동안 아무 일이 없어요. 대신 서랍을 흔들어 첫 행동을 알려 줘요.
 // 리어카 같은 장치를 옮기는 판(stage.moves)은 놓지 않아도 풀 수 있어서 막지 않아요.
@@ -1727,7 +1748,7 @@ function nudgeDrawer() {
 }
 function togglePlay() {
   audio.unlockAudio();
-  if (mode === 'edit') { if (nothingPlaced()) { nudgeDrawer(); return; } startPlay(); } else if (mode === 'play') { stopPlay(); audio.sfx('rewind'); }
+  if (mode === 'edit') { if (nothingPlaced()) { nudgeDrawer(); return; } stepsDone.play = true; startPlay(); } else if (mode === 'play') { stopPlay(); audio.sfx('rewind'); }
 }
 function placements() { return items.map(i => ({ ...i.pl, fixed: i.fixed })); }
 let reactState = null;
@@ -2150,11 +2171,12 @@ function chainCamTo(it) {
   if (!it || cut.on || crisis || mode !== 'play' || !prefs.chainCam) return;
   const now = sim ? sim.t : 0; // 시뮬레이션 시각 기준이라 느린 기기나 슬로모션에서도 박자가 같아요
   chainCam.endT = now + 1.4;
-  if (chainCam.last && now - chainCam.last < .35) return;
-  chainCam.last = now; camEase = 4.5;
+  // 15차: 연쇄가 빠르게 이어질 때 카메라가 이리저리 흔들렸어요. 다시 겨누는 간격을 0.35초→0.6초로, 따라가는 속도와 확대를 낮췄어요.
+  if (chainCam.last && now - chainCam.last < .6) return;
+  chainCam.last = now; camEase = 3.2;
   const p = it.group.position.clone(); p.y += .3;
   if (halmae) p.lerp(mood.head, .25); // 할매도 화면 안에 남게 조금 당겨요
-  focusAt(p, 1.3);
+  focusAt(p, 1.2);
 }
 function tickChainCam() {
   if (!chainCam.endT || !sim || sim.t < chainCam.endT) return;
@@ -2238,6 +2260,7 @@ async function onEnd(e) {
   }[e.reason];
   if (reasonText) msg = reasonText;
   if (msg === quote) msg = '';
+  tutResult(result.ok);
   showResult(result.ok, stars, msg, signature, stats, quote, e);
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -2269,7 +2292,9 @@ function showResult(ok, stars, msg, signature, stats, quote = '', e = {}) {
   $('result-list').innerHTML = [
     ['목표를 이뤄요', 1], ['처음 풀이와 다른 연쇄로 한 번 더 성공해요', 2], [s3, 3],
   ].map(([t, n]) => `<li class="${total.includes(n) ? 'on' : ''}">${t}</li>`).join('');
-  const extra = ok ? `\n이번 연쇄: ${stats.order.map(t => PROPS[t]?.name || t).join(' → ')}` : '';
+  let extra = ok ? `\n이번 연쇄: ${stats.order.map(t => PROPS[t]?.name || t).join(' → ')}` : '';
+  const tutNote = tut.justDone; if (tut.justDone) { tut.justDone = false; extra += '\n잘했어요! 할매 잠 게이지가 낮을수록 할매가 푹 자요. 별 3개는 서로 다른 연쇄로 모아요.'; }
+  $('result-msg').classList.toggle('tut-note', tutNote);
   $('result-msg').textContent = [msg, extra.trim()].filter(Boolean).join('\n');
   const next = $('result-next');
   next.classList.toggle('hidden', !ok);
@@ -2418,6 +2443,7 @@ function frame() {
   tickJiggles(dt); tickFlinch(dt); tickMood(dt); ambient.update(dt);
   for (const it of items) if (it.blob) { const p = it.group.position, k = Math.max(.25, 1 - p.y * .5); it.blob.position.set(p.x, .007, p.z); it.blob.scale.set(it.blobR * 2.3 * (2 - k), it.blobR * 2.3 * (2 - k), 1); it.blob.material.opacity = .5 * k; it.blob.visible = it.group.visible; }
   tickMission(dt, performance.now());
+  tutTick();
   { const show = mode === 'edit' && !titleOrbit && $('select').classList.contains('hidden'); for (const l of worldLabels) l.visible = show; }
   gizmo.visible = !!selected && mode === 'edit' && !(drag && drag.item);
   if (gizmo.visible) { const k = 1 + Math.sin(performance.now() / 220) * .04; gizmo.userData.knob.scale.setScalar(rotDrag ? 1.25 : k); }
@@ -2651,6 +2677,91 @@ async function boot() {
     $('loading').classList.add('hidden');
     showTitle();
   }
-  window.__game = { cut, faceCam, aimFaceCam, renderer, get sim() { return sim; }, get mode() { return mode; }, items: () => items, buildings: buildingVis, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
+  window.__game = { cut, faceCam, aimFaceCam, renderer, get sim() { return sim; }, get mode() { return mode; }, items: () => items, get selected() { return selected; }, tut, buildings: buildingVis, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
 }
+// ── 15차 A1: 1판 따라 하기 ──
+// 처음 하는 사람이 1판에서 "놓기 → 돌리기 → (하나 더) → 재생"을 손으로 한 번씩 해 봐요.
+// 지금 할 곳만 밝히고(나머지 HUD는 흐리게), 놓을 자리와 방향은 반투명 소품(유령)으로 보여 줘요.
+const tut = { on: false, step: 0, steps: [], ghost: null, ghostFor: -1, made: [], justDone: false };
+function tutWanted() { return !!stage?.tutorial && !save.tutDone && !params.has('solution'); }
+function tutStart() {
+  tutStop();
+  if (!tutWanted()) return;
+  const steps = [];
+  stage.tutorial.forEach((t, i) => { steps.push({ k: 'place', i }); steps.push({ k: 'rot', i }); });
+  steps.push({ k: 'play' });
+  Object.assign(tut, { on: true, step: 0, steps, made: [], justDone: false });
+  document.body.classList.add('tut');
+  tutShow();
+}
+function tutStop() {
+  tut.on = false; document.body.classList.remove('tut');
+  $('coach').classList.add('hidden');
+  document.querySelectorAll('.tut-focus').forEach(e => e.classList.remove('tut-focus'));
+  tutGhost(-1);
+}
+async function tutGhost(i) {
+  if (tut.ghostFor === i) return;
+  tut.ghostFor = i;
+  if (tut.ghost) { removeItem(tut.ghost); tut.ghost = null; }
+  if (i < 0) return;
+  const t = stage.tutorial[i];
+  const g = await makeItem({ ...t, y: 0, opt: PROPS[t.type].options?.[0][0] }, false);
+  if (tut.ghostFor !== i || !tut.on) { removeItem(g); return; }
+  g.group.traverse(o => { if (o.isMesh) { o.material = (Array.isArray(o.material) ? o.material[0] : o.material).clone(); o.material.transparent = true; o.material.opacity = .55; o.material.emissive?.set?.("#ffd23f"); if (o.material.emissiveIntensity != null) o.material.emissiveIntensity = .35; o.material.depthWrite = false; o.castShadow = false; } });
+  applyPose(g); g.ring.visible = true; tut.ghost = g; // items 배열에는 넣지 않아요(물리·배치 검사에서 빠져요)
+}
+const TUT_TEXT = {
+  place: (t, n) => `${PROPS[t.type].name}를 ${n ? '하나 더 ' : ''}눌러요. 반투명한 자리에 놓여요.`,
+  rot: () => '⟳ 버튼으로 돌려서, 반투명 선풍기와 같은 쪽을 보게 해요.',
+  play: () => '▶ 재생을 눌러요. 바람이 몸빼를 소쿠리로 보내는지 지켜봐요.',
+};
+function tutShow() {
+  const st = tut.steps[tut.step]; if (!st) return;
+  $('coach-step').textContent = `따라 하기 ${tut.step + 1} / ${tut.steps.length}`;
+  $('coach-text').textContent = TUT_TEXT[st.k](stage.tutorial[st.i] || {}, st.i);
+  document.querySelectorAll('.tut-focus').forEach(e => e.classList.remove('tut-focus'));
+  const target = tutTarget(st); if (target) target.classList.add('tut-focus');
+  tutGhost(st.k === 'play' ? -1 : st.i);
+  if (st.k === 'rot' && tut.made[st.i] && selected !== tut.made[st.i]) selectItem(tut.made[st.i]);
+}
+function tutTarget(st) {
+  if (st.k === 'place') return document.querySelector(`#drawer .card[data-type="${stage.tutorial[st.i].type}"]`) || document.querySelector('#drawer .card');
+  if (st.k === 'rot') return $('select-tools');
+  return $('play');
+}
+function tutPlace() { // 코치 말풍선을 지금 할 곳 바로 위에 붙여요
+  const el = $('coach'), st = tut.steps[tut.step];
+  const tg = st && tutTarget(st); if (!tg) return;
+  const r = tg.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+  let x = r.left + r.width / 2 - w / 2; x = Math.max(8, Math.min(innerWidth - w - 8, x));
+  let y = r.top - h - 12; if (y < 8) y = r.bottom + 12;
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+}
+function tutTick() {
+  if (!tut.on) return;
+  const hide = mode !== 'edit' || cut.on || !$('select').classList.contains('hidden');
+  $('coach').classList.toggle('hidden', hide);
+  if (hide) return;
+  tutPlace();
+  const st = tut.steps[tut.step];
+  if (st.k === 'place') {
+    const t = stage.tutorial[st.i];
+    const it = items.find(x => !x.fixed && x.pl.type === t.type && !tut.made.includes(x) && x.group.visible && (!drag || drag.item !== x));
+    if (it) { // 어디에 놓든 추천 자리로 옮기고, 방향은 일부러 두 칸 틀어 둬요(돌리기를 해 보게)
+      Object.assign(it.pl, { x: t.x, z: t.z, y: 0, rot: (t.rot + 2) % 8 }); applyPose(it);
+      tut.made[st.i] = it; tut.step++; audio.sfx('ding'); tutShow();
+    }
+  } else if (st.k === 'rot') {
+    const it = tut.made[st.i];
+    if (!it || !items.includes(it)) { tut.step--; tut.made[st.i] = null; tutShow(); return; } // 치웠으면 다시 놓기부터
+    if (it.pl.rot === stage.tutorial[st.i].rot) { tut.step++; audio.sfx('ding'); tutGhost(-1); tutShow(); }
+  }
+}
+function tutResult(ok) {
+  if (!tut.on) return;
+  tutStop(); save.tutDone = true; writeSave(); tut.justDone = ok;
+}
+$('coach-skip').onclick = () => { audio.sfx('click'); save.tutDone = true; writeSave(); tutStop(); if (stage) { briefForce = true; syncBrief(); } };
+$('tut-again').onclick = () => { save.tutDone = false; writeSave(); toast('1판에 들어가면 따라 하기가 다시 나와요', 2200); };
 boot();
