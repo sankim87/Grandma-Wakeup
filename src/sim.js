@@ -1065,6 +1065,13 @@ export function createSim(stage, placements) {
         else S.onPallet = null;
         break;
       }
+      case 'exit': { // 14판: 유모차가 아치 선을 넘고, 전화 수화기도 내려가 있으면 0.5초 뒤 성공
+        const w = ents.find(e => e.type === 'walker' && e.tag === 'goal');
+        const out = w && w.body.translation().z > stage.exitZ;
+        if (out && !S.exitedAt) { S.exitedAt = t; emit({ kind: 'exit', id: w.id }); }
+        if (out && S.offHookAt != null) { S.doneAt ??= t; if (t >= S.doneAt + .5) finish(true, 'goal'); } else S.doneAt = null;
+        break;
+      }
       case 'whisper': // 13판: 숫자를 다 들은 뒤 15초 안에 게이지가 30 아래로 내려가면 성공
         if (S.whispered != null && S.gauge < TUNE.whisperCalm) finish(true, 'goal');
         else if (S.whispered != null && t > S.whispered + TUNE.whisperWindow) finish(false, 'restless');

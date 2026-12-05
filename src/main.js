@@ -5,12 +5,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { initPhysics, createSim, DT, toWorld, starsFor, obstacleRect } from './sim.js';
 import { PROPS, PROP_ORDER, DIRS, yawOf, TUNE, BUILDINGS, PRICES } from './defs.js';
 import { STAGES, CHAPTERS, COMING, YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE, LINES, CLUES } from './stages.js';
+import { SLEEP_TALKS, WAKE_SCENES, STAGE_TALK_GOALS, drawScene, lineFor } from './cutscenes.js';
 import * as A from './assets.js';
 import * as audio from './audio.js';
 import { THEMES, THEME_ORDER, DEFAULT_THEME } from './themes.js';
 import { ICONS, UI, FACES_SVG } from './icons.js';
 import { createAmbient } from './ambient.js';
 import * as SC from './scenery.js';
+import { paintTree, setPaint } from './paint.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -34,12 +36,30 @@ const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: params.has('shot') });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap; // 그림자 가장자리를 부드럽게
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.type = THREE.PCFShadowMap; // r183은 PCFSoftShadowMap을 없앴어요. 가장자리는 shadow.radius로 부드럽게 해요
+// 22차 A안: ACES는 밝은 노랑·초록·청록이 물 빠져 보여요. Neutral은 색조·채도를 그대로 살려요.
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.08;
 const scene = new THREE.Scene();
 
 // 하늘: 위는 맑은 하늘색, 지평선은 옅은 안개색인 세로 그라데이션 배경이에요.
+// 22차 A안: 실내용 반사 지도(RoomEnvironment) 대신 바깥 하늘·땅 색으로 반사 지도를 만들어요. 시간대가 바뀔 때만 새로 만들어요.
+const skyEnvCache = new Map();
+function skyEnv(top, hor, gnd, sunDir) {
+  const key = [top, hor, gnd].join() + sunDir.toArray().map(v => v.toFixed(2)).join();
+  if (skyEnvCache.has(key)) return skyEnvCache.get(key);
+  const es = new THREE.Scene(), geo = new THREE.SphereGeometry(10, 32, 16);
+  const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { top: { value: new THREE.Color(top) }, hor: { value: new THREE.Color(hor) }, gnd: { value: new THREE.Color(gnd) }, sd: { value: sunDir.clone().normalize() } },
+    vertexShader: 'varying vec3 vd; void main(){ vd = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform vec3 top, hor, gnd, sd; varying vec3 vd; void main(){ float y = vd.y; vec3 c = y > 0. ? mix(hor, top, pow(y, .6)) : mix(hor, gnd, pow(-y, .35)); c += vec3(1., .9, .75) * pow(max(dot(vd, sd), 0.), 64.) * 6.; gl_FragColor = vec4(c, 1.); }' });
+  es.add(new THREE.Mesh(geo, mat));
+  const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(es, .02).texture;
+  pm.dispose(); geo.dispose(); mat.dispose();
+  if (skyEnvCache.size > 8) { const [k, t] = skyEnvCache.entries().next().value; t.dispose(); skyEnvCache.delete(k); }
+  skyEnvCache.set(key, tex); return tex;
+}
+// 22차 A안 빛 배율: 그늘을 채우는 반구광을 줄이고 해를 키워서 그림자를 또렷하게 해요.
+const LIGHT_K = { hemi: .65, hemiCloudy: .9, sun: 1.15, env: .6, shadow: .82 };
 function skyTexture(top, mid, low) {
   const c = document.createElement('canvas'); c.width = 4; c.height = 256;
   const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
@@ -48,8 +68,8 @@ function skyTexture(top, mid, low) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const SKY = {
-  day: { tex: skyTexture('#8cc4e8', '#cfe6ea', '#eef0dc'), fog: '#dfe9de' },
-  dusk: { tex: skyTexture('#5d5a8f', '#e9967a', '#ffd49a'), fog: '#e8b994' },
+  day: { tex: skyTexture('#8cc4e8', '#cfe6ea', '#eef0dc'), fog: '#dfe9de', cols: ['#8cc4e8', '#cfe6ea', '#eef0dc'] },
+  dusk: { tex: skyTexture('#5d5a8f', '#e9967a', '#ffd49a'), fog: '#e8b994', cols: ['#5d5a8f', '#e9967a', '#ffd49a'] },
 };
 scene.background = SKY.day.tex;
 scene.fog = new THREE.Fog(SKY.day.fog, 34, 62);
@@ -62,7 +82,7 @@ const sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
 sun.position.set(-6, 8, 6); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 34 }); // 마당에 맞춰 좁혀서 그림자가 더 또렷해요
-sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; sun.shadow.radius = 3;
+sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; sun.shadow.radius = 3; sun.shadow.intensity = LIGHT_K.shadow;
 const fill = new THREE.DirectionalLight(0xc9dcff, .5); fill.position.set(6, 5, -4);
 // 뒤쪽 위에서 비추는 테두리 빛: 소품과 할매 윤곽을 살려 입체감을 더해요
 const rim = new THREE.DirectionalLight(0xfff0d0, .55); rim.position.set(3, 6, -9);
@@ -83,13 +103,14 @@ function applyQuality(level) {
   const prevShadow = renderer.shadowMap.enabled;
   renderer.setPixelRatio(Math.min(devicePixelRatio, level === 'high' ? 2 : level === 'mid' ? 1.25 : 1));
   renderer.shadowMap.enabled = level !== 'low';
-  renderer.shadowMap.type = level === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  sun.shadow.radius = level === 'high' ? 3 : 2; // 같은 PCF 방식이고, 높음은 가장자리를 조금 더 넓게 흐려요
   renderer.shadowMap.autoUpdate = level === 'high'; // 보통은 그림자를 두 장면에 한 번만 새로 그려요
   const size = level === 'high' ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   if (prevShadow !== renderer.shadowMap.enabled) scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
   decorGroup.visible = level !== 'low' && sceneKind !== 'market';
   ambient.setQuality(level);
+  setPaint(level !== 'low');
   renderer.setSize(innerWidth, innerHeight, false);
   syncQualityButton();
 }
@@ -283,6 +304,7 @@ function missionOf(st) {
     case 'find': { const box = items.filter(i => i.fixed && ['najeon', 'ricebox', 'jangdok'].includes(i.pl.type)); const ps = box.map(at); const mid = ps.reduce((a, b) => a.add(b), P(0, 0, 0)).multiplyScalar(1 / Math.max(1, ps.length)); return [{ p: mid, t: '잠꼬대를 듣고 맞는 그릇을 열어', also: ps }, { p: head, t: '금가락지를 찾아 드려요' }]; }
     case 'melody': { const b = items.find(i => i.pl.type === 'bike'); return [{ p: at(b), t: '깡 → 따르릉 → 쨍 → 노래 순서로' }, { p: head, t: '할배 자장가를 들려 드려요' }]; }
     case 'sabotage': return [{ p: at(goalItem('bowl')), t: '리어카 손잡이 끝 놋주발을' }, { p: P(st.basket.x, .3, st.basket.z), t: '딱 1수로 소쿠리에 넣어요' }];
+    case 'exit': { const w = items.find(i => i.pl.type === 'walker' && i.pl.tag === 'goal'); return [{ p: at(w), t: '장바구니 유모차를' }, { p: P(-1, .3, st.exitZ + .4), t: `아치 밖으로, ${st.ringAt}초 벨도 막아요`, also: [at(items.find(i => i.pl.type === 'phone'))] }]; }
     case 'whisper': { const tv = items.find(i => i.pl.type === 'tv'); return [{ p: head, t: '게이지 60~85로 반쯤 깨워 번호를 듣고' }, { p: at(tv), t: '다시 30 아래로 재워요' }]; }
     case 'phone': { const ph = items.find(i => i.pl.type === 'phone'); return [{ p: at(ph).setY(1.6), t: `${st.ringAt}초 벨이 울리기 전에` }, { p: at(ph).setY(1.1), t: `${st.budget}냥 안에서 수화기를 내려요` }]; }
     case 'sort': { const k = at(items.find(i => i.pl.tag === 'kimchi')), g = at(items.find(i => i.pl.tag === 'gam')), s = at(items.find(i => i.pl.tag === 'shoe')); return [{ p: k.clone().lerp(g, .5), t: '김치·감·고무신을', also: [k, g, s] }, { p: P(st.shoe.x, .3, st.shoe.z), t: '다라이·유모차·신발 자리로' }]; }
@@ -330,9 +352,11 @@ async function playStageIntro() {
   await cutWait(900); if (!alive()) return finishCut(tk);
   faceShot(1.7, 1.05); halmae.expr('stir', .25); audio.sfx('stir');
   await cutWait(350); if (!alive()) return finishCut(tk);
-  const line = stage.id === 1 && !save.tutDone ? '시끄러우면… 깬다잉… 쿨쿨…' : stage.id === 5 ? LINES.stage5Start : stage.goal === 'sabotage' ? LINES.chulsoo : stage.goal === 'melody' ? LINES.grandpa : (LINES.talk[save.variant] || LINES.talk.both);
-  cutBars(true, line); audio.sfx('mumble');
-  await cutWait(1500); if (!alive()) return finishCut(tk);
+  // 잠꼬대: 판 이야기와 이어지는 판은 정해진 한 줄, 나머지는 잠꼬대 목록에서 돌려 가며 골라요.
+  const fixed = stage.id === 1 && !save.tutDone ? '시끄러우면… 깬다잉… 쿨쿨…' : stage.id === 5 ? LINES.stage5Start : stage.goal === 'sabotage' ? LINES.chulsoo : stage.goal === 'melody' ? LINES.grandpa : null;
+  const talk = fixed ? { id: 'stage', beats: [{ e: 'stir', say: fixed, sfx: 'mumble', ms: 1500 }] } : drawTalk();
+  cut.talkId = talk.id;
+  if (!await playBeats(talk.beats, alive)) return finishCut(tk);
   halmae.expr('sleep', .4); cutBars(true);
   cut.shot = 'yard'; audio.sfx('swoosh');
   const ms = missionOf(stage);
@@ -347,6 +371,66 @@ async function playStageIntro() {
   endCine(); audio.sfx('swoosh');
   await cutWait(900);
   finishCut(tk);
+}
+// 주소에 ?talk=<id> 또는 ?wake=<id>를 붙이면 그 장면만 나와요(장면 확인용).
+function drawTalk() { const f = SLEEP_TALKS.find(x => x.id === params.get('talk')); if (f) return f; save.scenes ||= {}; const t = drawScene(SLEEP_TALKS, save.scenes, 'talk', stage.goal); writeSave(); return t; }
+function drawWake() { const f = WAKE_SCENES.find(x => x.id === params.get('wake')); if (f) return f; save.scenes ||= {}; const w = drawScene(WAKE_SCENES, save.scenes, 'wake', stage.goal); writeSave(); return w; }
+// 컷씬 박자 하나씩: 표정 → 효과음 → 연출 → 대사, 그리고 ms만큼 머물러요. 건너뛰면 바로 끝까지 가요.
+async function playBeats(beats, alive, angry = false) {
+  for (const b of beats) {
+    if (b.e) halmae.expr(b.e, .2);
+    if (b.sfx) audio.sfx(b.sfx);
+    cutFx(b.fx);
+    cutBars(true, lineFor(b.say, save.variant), angry);
+    await cutWait(b.ms || 1300); if (!alive()) return false;
+  }
+  return true;
+}
+function cutFx(fx) {
+  if (!fx || !halmae) return;
+  const h = mood.head, feet = halmae.root.position;
+  switch (fx) {
+    case 'z': for (let i = 0; i < 3; i++) setTimeout(() => spawnMark('z', .08 + i * .03, 1.8, [.06, .18, .03], [.08 + i * .04, .1 + i * .05, 0]), i * 260); break;
+    case 'flinch': flinch.vy += 2.6; flinch.side = -flinch.side; flinch.vr += flinch.side * 9; break;
+    case 'sweat': sweatBurst(6); break;
+    case 'vein': spawnMark('vein', .1, 1.3, [0, .02, 0], [-.12, .1, .05]); break;
+    case 'peek': snoreT = -2; faceShot(1.0, .82); break;
+    case 'close': faceShot(.86, .7); shakeScreen(.25); break;
+    case 'shake': shakeScreen(.45); break;
+    case 'zoom': focusHalmae(2.6); break;
+    case 'stomp': shakeScreen(.6); puff(h.x, .45, h.z, '#c8a97a', 18, 1.6, 1); ripple(h.x, h.z, 1.2, '#b45309', .6, .5); break;
+    case 'dust': puff(h.x, .5, h.z, '#c8a97a', 14, 1.4, 1); break;
+  }
+  void feet;
+}
+// 기상 컷씬 동작 감독: 할매가 깨기 시작한 순간부터 같은 시간(dt)으로 세어 moves를 차례로 실행해요.
+const wakeDir = { on: false, t: 0, i: 0, moves: [] };
+function startWakeMoves(scene, after) {
+  const moves = [...(scene.moves || [])];
+  if (after) moves.push({ at: 3.05, say: after });
+  moves.sort((a, b) => a.at - b.at);
+  Object.assign(wakeDir, { on: true, t: 0, i: 0, moves, yaw0: null, yawTo: 0 });
+}
+function tickWakeMoves(dt) {
+  if (!wakeDir.on || !halmae) return;
+  wakeDir.t += dt;
+  // 다 일어선 뒤(1.0~1.7초)에는 몸을 화면 쪽으로 돌려서 호통·몸짓이 정면으로 보이게 해요.
+  if (wakeDir.t > 1.0 && wakeDir.t < 1.9) {
+    const r = halmae.root, d = camera.position.clone().sub(r.position);
+    if (wakeDir.yaw0 == null) { wakeDir.yaw0 = r.rotation.y; let to = Math.atan2(d.x, d.z) - wakeDir.yaw0; to = Math.atan2(Math.sin(to), Math.cos(to)); wakeDir.yawTo = wakeDir.yaw0 + to * .85; }
+    const k = Math.min(1, (wakeDir.t - 1.0) / .7), e = k * k * (3 - 2 * k);
+    r.rotation.y = wakeDir.yaw0 + (wakeDir.yawTo - wakeDir.yaw0) * e;
+  }
+  while (wakeDir.i < wakeDir.moves.length && wakeDir.moves[wakeDir.i].at <= wakeDir.t) {
+    const m = wakeDir.moves[wakeDir.i++];
+    if (m.clip) halmae.play(m.clip, { loop: !!m.loop, fade: .12, speed: m.speed || 1 });
+    if (m.e) halmae.expr(m.e, .15);
+    if (m.sfx) audio.sfx(m.sfx);
+    cutFx(m.fx);
+    if (m.text) floatText(m.text, mood.head.x, mood.head.y + .3, mood.head.z, '#d6342c');
+    if (m.say) { showBubble(m.say, true); if (cut.on) cutBars(true, m.say, true); }
+  }
+  if (wakeDir.i >= wakeDir.moves.length && wakeDir.t > 6) wakeDir.on = false;
 }
 function finishCut(tk) {
   if (tk !== cut.token) return;
@@ -615,7 +699,9 @@ function bakeStatic(group) {
 }
 // 움직이지 않는 장식을 합쳐서 그리기 횟수를 줄이는 굽기예요.
 // 그림(텍스처)이 없는 조각은 재질 색을 꼭짓점 색으로 옮겨서 재질 하나로 모아요. 그림이 있는 조각은 같은 재질끼리만 합쳐요.
-const BAKED_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 });
+// 22차 B안: 굽기에서도 재질마다 거칠기·금속성이 남게, 같은 값끼리만 한 재질로 모아요
+const bakedMats = new Map();
+function bakedMat(r, m) { const k = r.toFixed(2) + '|' + m.toFixed(2); if (!bakedMats.has(k)) bakedMats.set(k, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: m })); return bakedMats.get(k); }
 function bakeTextured(group) {
   group.updateMatrixWorld(true);
   const inv = group.matrixWorld.clone().invert(), buckets = new Map(), drop = [], col = new THREE.Color();
@@ -634,8 +720,8 @@ function bakeTextured(group) {
       for (let i = 0; i < n; i++) { col.copy(mat.color); if (src) col.multiply(new THREE.Color(src.getX(i), src.getY(i), src.getZ(i))); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
       g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     }
-    const key = (plain ? 'vc' : mat.uuid) + '|' + Object.keys(g.attributes).sort().join(',') + '|' + o.castShadow;
-    if (!buckets.has(key)) buckets.set(key, { m: plain ? BAKED_MAT : mat, cast: o.castShadow, list: [] });
+    const key = (plain ? 'vc' + mat.roughness.toFixed(2) + mat.metalness.toFixed(2) : mat.uuid) + '|' + Object.keys(g.attributes).sort().join(',') + '|' + o.castShadow;
+    if (!buckets.has(key)) buckets.set(key, { m: plain ? bakedMat(mat.roughness, mat.metalness) : mat, cast: o.castShadow, list: [] });
     buckets.get(key).list.push(g); drop.push(o);
   });
   for (const o of drop) o.parent.remove(o);
@@ -649,6 +735,19 @@ function bakeTextured(group) {
 function shadowAll(g) { g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return g; }
 const { buildTree, buildWoodpile, buildStoneWall } = SC; // 23차: 배경 소품은 scenery.js에서 만들어요
 // 11판 좌판 진열대: scenery.js buildCounter
+// 14판 아치 선과 시장 아치
+async function buildExit(z) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(YARD.maxX - YARD.minX, .12), new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: .75, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(0, .015, z); g.add(m);
+  const l = wl(label('아치 선: 여기를 넘으면 밖', '#92400e')); l.position.set(-2.6, .4, z + .25); l.scale.multiplyScalar(.8); g.add(l);
+  try {
+    const mod = await import(`${A.assetBase()}sets/village-market/buildings/market-arch/market-arch.js`);
+    const a = mod.createMarketArch({}); a.root.position.set(-.6, 0, YARD.maxZ + 3.4); a.root.scale.setScalar(.62); a.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.add(a.root); g.userData.arch = a;
+  } catch (e) { console.warn('시장 아치를 못 불러왔어요', e); }
+  return g;
+}
 // 12판 수레 길: 부스 둘레에 소품을 못 놓는 점선 원
 function buildNoPlace(N) {
   const g = new THREE.Group(); g.position.set(N.x, 0, N.z);
@@ -806,6 +905,9 @@ async function setScene(kind) {
   scenery.visible = !isMarket; stoneMesh.visible = !isMarket;
   if (isMarket) world.remove(stoneLabel); else world.add(stoneLabel); // 이름표는 편집 중에 다시 켜지므로 아예 떼어 내요
   decorGroup.visible = !isMarket && quality.level !== 'low';
+  // 22차 A안: 장터 건물은 마당보다 넓게 서 있어서 그림자 범위를 넓혀요
+  const ext = isMarket ? 12.5 : 9;
+  if (sun.shadow.camera.right !== ext) { Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext }); sun.shadow.camera.updateProjectionMatrix(); }
 }
 function updateMarket(dt) {
   if (!market.group.visible) return;
@@ -997,6 +1099,7 @@ async function makeItem(pl, fixed, rig = false) {
   if (def.scale) inner.scale.setScalar(def.scale);
   if (pl.type === 'mompe') asset.idleEnabled = true; // 빨래는 바람에 살랑여요
   const it = { pl, fixed, group, inner, asset, def };
+  paintTree(group);
   // 뻥튀기 발판
   if (pl.type === 'popper') {
     const pedal = new THREE.Group(); pedal.position.set(-.3, 0, .82);
@@ -1129,11 +1232,13 @@ async function loadStage(id) {
   if (stage.pallet) stageDeco.add(buildPallet(stage.pallet));
   if (stage.shoe) stageDeco.add(buildShoeSpot(stage.shoe));
   if (stage.noPlace) stageDeco.add(buildNoPlace(stage.noPlace));
+  if (stage.exitZ != null) stageDeco.add(await buildExit(stage.exitZ));
   if (stage.mill?.zone) stageDeco.add(buildMillZone(stage.mill.zone));
   for (const o of stage.obstacles || []) stageDeco.add(buildObstacle(o));
   buildingVis.length = 0;
   for (const [i, bd] of (stage.buildings || []).entries()) { const v = await buildBuilding(bd, i); buildingVis.push(v); stageDeco.add(v.group); }
   setTime(stage.time || (stage.sunset ? 'dusk' : 'noon'));
+  paintTree(scene); // 22차 B안: 판에 새로 생긴 재질까지 질감 덧칠
   for (const f of stage.fixtures) {
     const it = await makeItem({ ...f, fixed: !f.rig }, !f.rig, !!f.rig);
     if (f.rig) { it.rig = true; it.home = { x: f.x, z: f.z, rot: f.rot }; }
@@ -1211,7 +1316,7 @@ function applyTheme(name) {
   const T = THEMES[theme], root = document.documentElement.style;
   for (const [k, v] of Object.entries(T.ui)) root.setProperty('--' + k, v);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', T.ui.page);
-  SKY.day = { tex: skyTexture(...T.scene.sky), fog: T.scene.fog };
+  SKY.day = { tex: skyTexture(...T.scene.sky), fog: T.scene.fog, cols: T.scene.sky };
   grass.material.color.set(T.scene.grass); dirt.material.color.set(T.scene.dirt);
   hillNear.color.set(T.scene.hills[0]); hillFar.color.set(T.scene.hills[1]);
   leafMats.forEach((m, i) => m.color.set(T.scene.leaves[i]));
@@ -1228,12 +1333,13 @@ let timeOfDay = 'noon';
 function setTime(time) {
   timeOfDay = time; sunsetOn = time === 'dusk';
   const on = sunsetOn, T = THEMES[theme].scene, P = TIMES[time];
-  const sky = on ? SKY.dusk : P ? (P.look ??= { tex: skyTexture(...P.sky), fog: P.fog }) : SKY.day;
+  const sky = on ? SKY.dusk : P ? (P.look ??= { tex: skyTexture(...P.sky), fog: P.fog, cols: P.sky }) : SKY.day;
   scene.background = sky.tex; scene.fog.color.set(sky.fog);
-  sun.color.set(on ? '#ff7a3a' : P ? P.sun[0] : T.sun[0]); sun.intensity = on ? 2.3 : P ? T.sun[1] * P.sun[1] : T.sun[1];
+  sun.color.set(on ? '#ff7a3a' : P ? P.sun[0] : T.sun[0]); sun.intensity = (on ? 2.3 : P ? T.sun[1] * P.sun[1] : T.sun[1]) * LIGHT_K.sun;
   renderer.toneMappingExposure = on ? .92 : P ? T.exposure * P.exp : T.exposure;
   sun.position.set(...(on ? [-10, 3.6, 2] : P ? P.pos : [-6, 8, 6]));
-  hemi.color.set(on ? '#c98a8a' : P ? P.hemi[0] : T.hemi[0]); hemi.groundColor.set(on ? '#4a3a5e' : P ? P.hemi[1] : T.hemi[1]); hemi.intensity = on ? .5 : P ? T.hemi[2] * P.hemi[2] : T.hemi[2];
+  hemi.color.set(on ? '#c98a8a' : P ? P.hemi[0] : T.hemi[0]); hemi.groundColor.set(on ? '#4a3a5e' : P ? P.hemi[1] : T.hemi[1]); hemi.intensity = (on ? .5 : P ? T.hemi[2] * P.hemi[2] : T.hemi[2]) * (time === 'cloudy' ? LIGHT_K.hemiCloudy : LIGHT_K.hemi); // 흐린 날은 하늘빛이 주인공이라 덜 줄여요(17차: 너무 어두웠어요)
+  scene.environment = skyEnv(sky.cols[0], sky.cols[1], '#' + hemi.groundColor.getHexString(), sun.position); scene.environmentIntensity = LIGHT_K.env;
   fill.color.set(on ? '#8f8cd8' : P ? P.fill : T.fill);
   lamps.userData.lights.forEach(l => { l.intensity = on ? 7 : 0; });
   lamps.userData.bulbMat.emissiveIntensity = on ? 2.5 : 0;
@@ -1342,7 +1448,7 @@ function updateMeters() {
   if (stage.boilAt) txt = sim?.doused ? '불 꺼짐!' : t < stage.boilAt ? `주전자 끓기까지 ${(stage.boilAt - t).toFixed(1)}초` : '삐이익!';
   if (stage.goal === 'whisper') { const w = sim?.whispered; txt = w != null ? (sim.result ? '번호 다 들음' : `다시 재우기 ${Math.max(0, w + TUNE.whisperWindow - t).toFixed(1)}초`) : `잠꼬대 ${sim?.whisperShown || 0} / 3`; }
   if (stage.ringAt != null) txt = sim?.offHookAt != null ? '수화기 내림!' : t < stage.ringAt ? `전화벨까지 ${(stage.ringAt - t).toFixed(1)}초` : '따르르릉!';
-  if (stage.mill) { const M = stage.mill, on = M.at.find(a => t >= a && t <= a + M.len), next = M.at.find(a => a > t); txt = on != null ? `쿵더쿵 중! ${(on + M.len - t).toFixed(1)}초 남음` : next != null ? `쿵더쿵까지 ${(next - t).toFixed(1)}초` : '방앗간 쉬는 중'; ev.classList.toggle('mill-on', on != null); }
+  if (stage.mill) { const ring = txt; const M = stage.mill, on = M.at.find(a => t >= a && t <= a + M.len), next = M.at.find(a => a > t); txt = (ring ? ring + ' · ' : '') + (on != null ? `쿵더쿵 중! ${(on + M.len - t).toFixed(1)}초 남음` : next != null ? `쿵더쿵까지 ${(next - t).toFixed(1)}초` : '방앗간 쉬는 중'); ev.classList.toggle('mill-on', on != null); }
   else ev.classList.remove('mill-on');
   const hasCooker = items.some(i => i.pl.type === 'cooker');
   if (!txt && hasCooker) txt = t < TUNE.steamDelay ? `밥솥 김까지 ${(TUNE.steamDelay - t).toFixed(1)}초` : '';
@@ -1970,6 +2076,7 @@ function handleEvent(e) {
     case 'break': shakeScreen(.4); hitStop(140); audio.sfx('break', it.group.position); audio.impact('clay', 'stone', 6, it.group.position); audio.impact('glass', 'dirt', 4, it.group.position, .5); puff(it.pl.x, .5, it.pl.z, '#7a4a2a', 26, 2.4, 1.6); it.asset.root.visible = false; halmae.say(LINES.broken, true); break;
     case 'whisper': { const d = e.digit; whisperHeard[e.n - 1] = d; halmae.say(e.n === 1 ? `음냐… 외상 장부…\n…${d}…` : e.n === 2 ? `…${d}… 그라고…` : `…${d}… 드르렁…`, false); floatText(`${e.n}번째 숫자: ${d}`, HALMAE_HEAD.x, 1.9, HALMAE_HEAD.z, '#7c3aed'); audio.sfx('mumble'); break; }
     case 'whisper-lost': floatText('잠꼬대가 끊겼어요', HALMAE_HEAD.x, 1.7, HALMAE_HEAD.z, '#64748b'); break;
+    case 'exit': floatText('아치 밖으로 나감!', it.group.position.x, 1.4, it.group.position.z, '#2f6b4f'); audio.sfx('cover'); break;
     case 'offhook': it.asset.playGag?.(); audio.sfx('click', it.group.position); floatText('덜컥! 수화기 내림', it.group.position.x, 2.4, it.group.position.z, '#2f6b4f'); ripple(it.group.position.x, it.group.position.z, 1, '#22c55e', .7); break;
     case 'ring': audio.sfx('bell', it.group.position); setTimeout(() => audio.sfx('bell', it.group.position), 450); shakeScreen(.3); floatText('따르르르릉!', it.group.position.x, 2.6, it.group.position.z, '#b91c1c'); break;
     case 'dash': audio.sfx('trot', it.group.position, .35); kick(it, .8, 4); { const c = it.group.position; floatText('덜컹덜컹!', c.x, 1.3, c.z, '#7c2d12'); } break;
@@ -2150,7 +2257,7 @@ function tickFlinch(dt) {
   if (flinch.y < 0) { flinch.y = 0; flinch.vy = Math.abs(flinch.vy) > .6 ? -flinch.vy * .25 : 0; }
   flinch.vr += (-180 * flinch.r - 9 * flinch.vr) * h; flinch.r += flinch.vr * h;
   if (flinch.y === 0 && Math.abs(flinch.r) + Math.abs(flinch.vr) < 1e-3) { flinch.r = flinch.vr = 0; }
-  const busy = mode !== 'play';
+  const busy = mode !== 'play' && !(cut.on && mode === 'edit'); // 판 시작 잠꼬대 컷씬에서는 몸 들썩도 보여요
   halmae.root.position.y = flinch.base.y + (busy ? 0 : flinch.y * .5);
   halmae.root.rotation.x = flinch.base.rx + (busy ? 0 : flinch.r * .1);
 }
@@ -2306,21 +2413,26 @@ async function onEnd(e) {
   const wakeLines = LINES.wake[variant];
   if (e.reason === 'woke' || e.reason === 'woke-without-pop') {
     audio.stopBgm();
+    // 기상 컷씬: 5판(깨우기)은 판 대사 그대로, 나머지 판은 기상 컷씬 목록에서 돌려 가며 골라요.
+    const scene = stage.goal === 'wake' ? WAKE_SCENES[0] : drawWake();
     const line = stage.goal === 'wake'
       ? (e.ok ? (stats.chainTypes.length >= 8 ? LINES.stage5Win8 : stats.chain >= 6 ? LINES.stage5Win6 : LINES.stage5Win) : wakeLines[0])
-      : pick(wakeLines, (save.wakeCount = (save.wakeCount || 0) + 1));
-    lastWakeLine = line;
+      : lineFor(scene.line, variant);
+    const after = stage.goal === 'wake' ? '' : lineFor(scene.after, variant);
+    lastWakeLine = [line, after].filter(Boolean).join('\n'); cut.wakeId = scene.id;
     audio.sfx('wake'); setCrisis(false); updatePip(100); audio.setAmbience(null);
     // 과감한 깸 연출: 검은 띠 + 번쩍 + 얼굴 클로즈업(깜짝) → 마당으로 빠져서 벌떡 일어나는 개그
-    const tk = ++cut.token; cut.on = true; cut.skipped = false;
+    const tk = ++cut.token; cut.on = true; cut.skipped = false; cut.wakers = [];
     document.body.classList.add('cutting'); $('cut').classList.remove('hidden'); cutBars(true, '', true);
-    setPip(false); faceShot(1.05, .8); shakeScreen(.9); audio.sfx('cutin');
-    const gag = halmae.playGag(line);
+    setPip(false);
+    if (scene.pre) { faceShot(1.3, 1.0); await playBeats(scene.pre, () => tk === cut.token, true); }
+    faceShot(1.05, .8); shakeScreen(.9); audio.sfx('cutin');
+    const gag = halmae.playGag(line); startWakeMoves(scene, after);
     setTimeout(() => { if (tk !== cut.token) return; cut.shot = 'yard'; focusHalmae(1.9); cutBars(true, line, !(stage.goal === 'wake' && e.ok)); audio.sfx('drum'); }, 1100);
-    await gag;
+    await Promise.all([gag, wait(4100 + (scene.hold || 0))]);
     if (tk === cut.token) { cut.on = false; cut.shot = 'yard'; cutBars(false); document.body.classList.remove('cutting'); setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400); }
     if (stage.goal === 'wake' && e.ok) { halmae.expr('smug', .3); setTimeout(() => halmae.expr('pleased', .3), 1400); }
-    msg = stage.goal === 'wake' ? (e.ok ? '할매가 저녁 드시러 일어나셨어요!' : '할매는 깼지만 뻥튀기가 안 터졌어요.\n뻥튀기를 터뜨려서 깨워야 해요.') : line.replace(/\n/g, ' ');
+    msg = stage.goal === 'wake' ? (e.ok ? '할매가 저녁 드시러 일어나셨어요!' : '할매는 깼지만 뻥튀기가 안 터졌어요.\n뻥튀기를 터뜨려서 깨워야 해요.') : lastWakeLine.replace(/\n/g, ' ');
   } else if (e.ok) {
     setCrisis(false); focusHalmae(1.6);
     msg = pick(LINES.clear, stage.id);
@@ -2414,6 +2526,7 @@ const STAGE_LOOK = {
   sort: { goal: '김치·감·고무신 제자리' },
   phone: { goal: '8냥으로 전화벨 막기' },
   whisper: { goal: '잠꼬대로 번호 듣고 다시 재우기' },
+  exit: { goal: '유모차 내보내고 전화벨 막기' },
 };
 let selChapter = null;
 function showSelect() {
@@ -2547,7 +2660,7 @@ function frame() {
   house?.update?.(dt); updateMarket(dt);
   snoreT += dt;
   if (snoreT > 3.6 && halmae && (mode === 'edit' || mode === 'play') && (!sim || sim.gauge < 30)) { snoreT = 0; audio.sfx('snore'); }
-  halmae?.update(dt);
+  halmae?.update(dt); tickWakeMoves(dt);
   for (let i = effects.length - 1; i >= 0; i--) if (!effects[i].update(adt)) { effects[i].dispose(); effects.splice(i, 1); }
   if (titleOrbit) tickTitleView(performance.now());
   tickCamera(dt);
@@ -2744,9 +2857,6 @@ async function boot() {
     bar.style.width = '25%';
     await initPhysics();
     bar.style.width = '45%';
-    const { RoomEnvironment } = await A.loadRoomEnvironment();
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .45; pm.dispose();
     await Promise.all([buildHouse(), buildDecor()]);
     bar.style.width = '70%';
     await Promise.all(PROP_ORDER.map(t => A.loadPropModule(t)));
@@ -2770,7 +2880,7 @@ async function boot() {
     $('loading').classList.add('hidden');
     showTitle();
   }
-  window.__game = { cut, faceCam, aimFaceCam, renderer, get sim() { return sim; }, get mode() { return mode; }, items: () => items, get selected() { return selected; }, tut, buildings: buildingVis, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
+  window.__game = { cut, get halmae() { return halmae; }, drawTalk, drawWake, faceCam, aimFaceCam, renderer, get sim() { return sim; }, get mode() { return mode; }, items: () => items, get selected() { return selected; }, tut, buildings: buildingVis, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
 }
 // ── 15차 A1: 1판 따라 하기 ──
 // 처음 하는 사람이 1판에서 "놓기 → 돌리기 → (하나 더) → 재생"을 손으로 한 번씩 해 봐요.
