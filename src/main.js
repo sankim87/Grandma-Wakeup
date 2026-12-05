@@ -825,6 +825,13 @@ async function buildDecor() {
   }));
   bakeTextured(decorGroup); decorGroup.visible = quality.level !== 'low' && sceneKind !== 'market';
 }
+// 25차: 마당을 나는 고추잠자리·나비는 K-3D-Asset 에셋을 써요. 못 불러오면 단순한 임시 모양으로 날아요.
+async function loadCritters() {
+  try {
+    const [df, bf] = await Promise.all(['dragonfly', 'butterfly'].map(n => import(`${A.assetBase()}sets/country-yard/props/${n}/${n}.js`)));
+    ambient.useCritters({ createDragonfly: df.createDragonfly, createButterfly: bf.createButterfly });
+  } catch (e) { console.warn('잠자리·나비 에셋을 못 불러왔어요', e); }
+}
 // 해 질 녘 등불: 대문 가로등과 집 앞 백열등
 const lamps = new THREE.Group(); scene.add(lamps);
 {
@@ -2857,7 +2864,7 @@ async function boot() {
     bar.style.width = '25%';
     await initPhysics();
     bar.style.width = '45%';
-    await Promise.all([buildHouse(), buildDecor()]);
+    await Promise.all([buildHouse(), buildDecor(), loadCritters()]);
     bar.style.width = '70%';
     await Promise.all(PROP_ORDER.map(t => A.loadPropModule(t)));
     bar.style.width = '100%';

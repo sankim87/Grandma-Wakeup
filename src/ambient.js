@@ -3,10 +3,13 @@
 import * as THREE from 'three';
 
 const COUNTS = { // [잠자리, 나비, 낙엽, 반딧불이]
-  high: [5, 3, 12, 18],
-  mid: [3, 2, 6, 10],
+  // 25차: 잠자리·나비를 K-3D-Asset 고추잠자리·나비 에셋으로 바꾸면서 수를 줄였어요(전: 5·3 / 3·2 / 1·0)
+  high: [2, 2, 12, 18],
+  mid: [1, 1, 6, 10],
   low: [1, 0, 0, 5],
 };
+const BF_KINDS = ['swallowtail', 'white', 'yellow']; // 호랑나비·배추흰나비·노랑나비
+const DF_SCALE = 8.5, BF_SCALE = 6.2; // 실제 크기(4~8 cm) 에셋을 내려다보는 화면에서 보이게 키워요
 const TREES = [[-7.2, 2.4, 1.5], [7.4, .6, 1.35], [-7.8, -2.6, 1.2], [7.8, 5.6, 1.1], [-4.2, 6.8, 1.25]];
 
 function mkRng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -15,12 +18,21 @@ export function createAmbient(scene, yard) {
   const root = new THREE.Group(); root.name = 'ambient'; scene.add(root);
   const r = mkRng(4242);
   const state = { level: 'high', time: 'noon', wind: 0, t: 0 };
+  let critters = null; // { createDragonfly, createButterfly } — 불러오기 전에는 단순한 임시 모양을 써요
 
   // ── 잠자리: 가는 몸통과 투명한 날개 네 장, 멈칫멈칫 날다가 공중에 머물러요 ──
   const dfBody = new THREE.MeshStandardMaterial({ color: '#d2452f', roughness: .5 });
   const dfWing = new THREE.MeshBasicMaterial({ color: '#e8f6ff', transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false });
   const wingGeo = new THREE.PlaneGeometry(.16, .035); wingGeo.translate(.08, 0, 0);
+  // 에셋 날개 경첩: [경첩, 쪽(왼 +1·오른 −1), 처음 Z 각도, 뒷날개?]
+  const hingesOf = a => ['wingFL', 'wingFR', 'wingHL', 'wingHR'].map(k => [a.parts[k], k.endsWith('L') ? 1 : -1, a.parts[k].rotation.z, k[4] === 'H']);
   function makeDragonfly() {
+    if (critters) {
+      const a = critters.createDragonfly({ perch: false, idle: false }), g = new THREE.Group();
+      a.root.scale.setScalar(DF_SCALE); g.add(a.root);
+      g.userData = { asset: a, hinges: hingesOf(a), p: new THREE.Vector3(), goal: new THREE.Vector3(), hover: 0, phase: r() * 6 };
+      return g;
+    }
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(.012, .008, .2, 5), dfBody); body.rotation.x = Math.PI / 2; g.add(body);
     const head = new THREE.Mesh(new THREE.SphereGeometry(.022, 6, 5), dfBody); head.position.z = .1; g.add(head);
@@ -35,6 +47,12 @@ export function createAmbient(scene, yard) {
   // ── 나비: 색 날개 두 장이 크게 접혔다 펴져요 ──
   const bfColors = ['#ffd23f', '#ffffff', '#ff9ec7', '#9fd8ff'];
   function makeButterfly(i) {
+    if (critters) {
+      const a = critters.createButterfly({ perch: false, idle: false, variant: BF_KINDS[i % BF_KINDS.length] }), g = new THREE.Group();
+      a.root.scale.setScalar(BF_SCALE); g.add(a.root);
+      g.userData = { asset: a, hinges: hingesOf(a), p: new THREE.Vector3(), goal: new THREE.Vector3(), phase: r() * 6 };
+      return g;
+    }
     const g = new THREE.Group();
     const m = new THREE.MeshStandardMaterial({ color: bfColors[i % bfColors.length], roughness: .7, side: THREE.DoubleSide });
     const geo = new THREE.CircleGeometry(.06, 6); geo.translate(.055, 0, 0);
@@ -76,7 +94,7 @@ export function createAmbient(scene, yard) {
   const dfs = [], bfs = [], leaves = [], ffs = [];
   const pickGoal = (v, lowY, highY) => v.set(yard.minX + r() * (yard.maxX - yard.minX), lowY + r() * (highY - lowY), yard.minZ + r() * (yard.maxZ - yard.minZ));
   function rebuild() {
-    for (const list of [dfs, bfs, leaves, ffs]) { for (const o of list) root.remove(o); list.length = 0; }
+    for (const list of [dfs, bfs, leaves, ffs]) { for (const o of list) { root.remove(o); o.userData.asset?.dispose(); } list.length = 0; }
     const [nd, nb, nl, nf] = COUNTS[state.level];
     for (let i = 0; i < nd; i++) { const d = makeDragonfly(); pickGoal(d.userData.p, 1, 2.2); pickGoal(d.userData.goal, 1, 2.2); d.position.copy(d.userData.p); root.add(d); dfs.push(d); }
     for (let i = 0; i < nb; i++) { const b = makeButterfly(i); pickGoal(b.userData.p, .4, 1.2); pickGoal(b.userData.goal, .4, 1.2); b.position.copy(b.userData.p); root.add(b); bfs.push(b); }
@@ -123,8 +141,14 @@ export function createAmbient(scene, yard) {
         if (u.hover > 0) u.hover -= dt;
         else { const yaw = steer(d, 1.6, 1, 2.2, dt); if (yaw) d.rotation.y += (yaw - d.rotation.y) * Math.min(1, dt * 6); if (r() < dt * .5) u.hover = .6 + r() * 1.2; }
         d.position.set(u.p.x, u.p.y + Math.sin(t * 3 + u.phase) * .04, u.p.z);
-        const f = Math.sin(t * 60 + u.phase) * .5;
-        u.wings.forEach((w, i) => { w.rotation.y = (i % 2 ? -1 : 1) * f; });
+        if (u.hinges) { // 에셋: 앞뒤 날개가 엇박자로 위아래 쳐요. 머물 때는 조금 덜 쳐요
+          const amp = u.hover > 0 ? .35 : .55;
+          for (const [h, sd, z0, hind] of u.hinges) h.rotation.z = z0 + sd * (.12 + amp * Math.sin(t * 52 + u.phase + (hind ? 1.6 : 0)));
+          d.rotation.x = u.hover > 0 ? 0 : -.12; // 날 때는 머리를 살짝 숙여요
+        } else {
+          const f = Math.sin(t * 60 + u.phase) * .5;
+          u.wings.forEach((w, i) => { w.rotation.y = (i % 2 ? -1 : 1) * f; });
+        }
       }
       for (const b of bfs) {
         if (!b.visible) continue;
@@ -132,7 +156,8 @@ export function createAmbient(scene, yard) {
         if (yaw) b.rotation.y = yaw;
         b.position.set(u.p.x, u.p.y + Math.sin(t * 5 + u.phase) * .12, u.p.z);
         const f = .3 + Math.abs(Math.sin(t * 9 + u.phase)) * 1.1;
-        u.wings[0].rotation.y = f; u.wings[1].rotation.y = -f;
+        if (u.hinges) for (const [h, sd, , hind] of u.hinges) h.rotation.z = sd * (f * 1.05 - (hind ? .08 : 0) - .15);
+        else { u.wings[0].rotation.y = f; u.wings[1].rotation.y = -f; }
       }
       for (const l of leaves) {
         const u = l.userData; u.age += dt;
@@ -159,5 +184,7 @@ export function createAmbient(scene, yard) {
       if (clouds.visible) { cloudX += dt * (.35 + state.wind * .6); if (cloudX > 14) cloudX = -14; clouds.position.x = cloudX; clouds.position.z = .8 + Math.sin(cloudX * .2) * 1.2; }
     },
     init(level) { state.level = level; rebuild(); },
+    // K-3D-Asset 고추잠자리·나비 모듈을 받으면 그 모양으로 다시 만들어요
+    useCritters(mods) { critters = mods; rebuild(); },
   };
 }
