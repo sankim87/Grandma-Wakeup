@@ -47,6 +47,13 @@ export const ICONS = {
     <rect x="26" y="22" width="12" height="7" rx="3" fill="#2c2c34" ${S}/>
     <path d="M16 44 L48 44" stroke="#9aa3b5" stroke-width="1.32"/>
     <path d="M12 52 L52 52 L48 58 L16 58 Z" fill="#ff6b3d" ${S}/>`, '주전자'),
+  // 12판 공중전화와 엽전
+  phone: svg(`
+    <rect x="14" y="6" width="30" height="52" rx="4" fill="#d94f3a" ${S}/>
+    <rect x="19" y="12" width="20" height="16" rx="2" fill="#bfe3f2" ${S}/>
+    <path d="M22 34 Q20 44 24 46 L34 46 Q38 44 36 34" fill="#2c2c34" ${S}/>
+    <circle cx="48" cy="46" r="10" fill="#e8b84a" ${S}/>
+    <rect x="45" y="43" width="6" height="6" fill="#fff8e6" ${S}/>`, '공중전화'),
   // 11판 좌판 정리: 감·김치·고무신 세 칸
   sort: svg(`
     <rect x="6" y="38" width="52" height="18" rx="3" fill="#a77b4a" ${S}/>

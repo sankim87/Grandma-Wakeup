@@ -166,13 +166,25 @@ export const STAGES = [
     star3: { kind: 'hands', max: 0, text: '손을 한 번도 안 써요' },
     hint: '유모차가 내달리면 길에 있는 고무신을 차고, 좌판에 부딪혀 김치를 앞으로 던져요. 김치가 떨어지는 자리에 다라이를 놓아 보세요.',
   },
+  {
+    id: 12, time: 'noon', chapter: 3, scene: 'market', name: '외상 사절', goal: 'phone',
+    brief: '"외상 사절"이래요. 손주 주머니에는 엽전 8냥뿐이에요. 10초에 공중전화 벨이 울리기 전에 수화기를 내려 주세요.',
+    learn: '소품마다 값이 있어요(서랍 카드의 냥). 놓은 소품 값의 합이 8냥을 넘으면 더 놓을 수 없어요. 공중전화 부스는 물건이 부딪히면 수화기가 내려와요. 부스 둘레 점선 안에는 소품을 못 놓아요.',
+    unlock: [], limit: 16, hands: 1, budget: 8, ringAt: 10,
+    noPlace: { x: -3.6, z: -1.4, r: 1.5 },
+    obstacles: [{ kind: 'crate', x: -1.6, z: -1.4 }],
+    fixtures: [
+      { type: 'phone', x: -3.6, z: -1.4, rot: 2 },
+    ],
+    star3: { kind: 'cost', max: 3, text: '3냥 이하로 깨요' },
+    hint: '비싼 소품이 꼭 좋은 건 아니에요. 1냥짜리 도시락을 세게 던지면 상자를 넘어 부스까지 날아가요.',
+  },
 ];
 
 // 장(chapter) 이름. 낮잠 지도에서 장마다 칸을 나눠요.
 export const CHAPTERS = { 1: '1장 마당 낮잠', 2: '2장 뒤뜰과 대문', 3: '3장 읍내 장날' };
 // 아직 만들지 않은 판. 낮잠 지도에 잠긴 카드로 미리 보여 줘요.
 export const COMING = [
-  { id: 12, chapter: 3, name: '외상 사절' },
   { id: 13, chapter: 3, name: '할매 잠꼬대 암호' },
   { id: 14, chapter: 3, name: '장날 파장' },
 ];
@@ -216,6 +228,7 @@ export const LINES = {
     stove: '주전자 물 다 쫄았나…',
     dog: '누렁아, 고마 짖어라…\n할매 잔다…',
     tiller: '누가 경운기 시동\n걸었노! 장 다 봤나!',
+    phone: '누가 전화질이고…\n외상값 받으러 왔나…',
     walker: '내 유모차 어데 가노!\n장바구니 다 쏟는다!',
   },
   whistle: '아이고 시끄러바라!\n주전자 누가 올렸노!',

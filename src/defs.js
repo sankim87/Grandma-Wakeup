@@ -139,6 +139,12 @@ export const PROPS = {
     output: '보는 쪽으로 약 1 m 내달려요. 위쪽 장바구니에 물건을 받을 수 있어요',
     noise: 4, footprint: [[0, 0, .33]],
   },
+  phone: {
+    name: '공중전화 부스', asset: 'phone-booth', fn: 'createPhoneBooth', opts: {}, scale: 1,
+    input: '물건이 부딪히면 수화기가 튀어 내려와요',
+    output: '정해진 시각에 "따르르릉" 벨이 울려요(110). 수화기가 내려와 있으면 안 울려요',
+    noise: 4, footprint: [[0, 0, .5]],
+  },
   gam: {
     name: '감', proc: true,
     input: '가볍고(0.15 kg) 동그래서 바람에 잘 굴러요',
@@ -186,7 +192,7 @@ export const MATERIALS = {
 };
 export const PROP_MATERIAL = {
   fan: 'metal', mompe: 'cloth', speaker: 'metal', gomusin: 'rubber', popper: 'metal',
-  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic', tv: 'wood', dog: 'wood', bike: 'metal', cart: 'metal', gate: 'metal', jug: 'plastic', tiller: 'metal', sack: 'cloth', kimchi: 'cloth', walker: 'metal', gam: 'rubber',
+  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic', tv: 'wood', dog: 'wood', bike: 'metal', cart: 'metal', gate: 'metal', jug: 'plastic', tiller: 'metal', sack: 'cloth', kimchi: 'cloth', walker: 'metal', gam: 'rubber', phone: 'metal',
 };
 
 export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban', 'tv', 'dog', 'tiller', 'kimchi', 'walker'];
@@ -220,6 +226,9 @@ export const TUNE = {
   dogMass: .7, dogReach: .5, dogFront: .78, dogDelay: .35, dogTossFwd: 2.6, dogTossUp: 3.4, dogFetchMax: 3, barkNoise: 14,
   // 3장 10판: 경운기(속도 m/s, 달리는 시간, 시동 소리, 0.5초마다 탈탈 소리), 방앗간 쿵더쿵(소리 숨김 창 길이)
   tillerSpeed: .6, tillerTime: 2.4, tillerNoise: 60, tillerPutt: 12, tillerPuttGap: .5, millLen: 3, sackMass: 1.5,
-  walkerDash: 2.2, walkerDamp: .3, walkerHit: 1.2, crashFling: 2.6, crashUp: 3, crashNoise: 6, gamRoll: 1.2, gamUp: 1.5, sortHold: 1, wrongSort: 10, // 11판: 유모차가 내달리는 속도(m/s)·깨우는 충돌 세기, 짝 맞춘 채 버티는 시간, 엉뚱한 그릇 벌점
+  walkerDash: 2.2, walkerDamp: .3, walkerHit: 1.2, crashFling: 2.6, crashUp: 3, crashNoise: 6, gamRoll: 1.2, gamUp: 1.5, sortHold: 1, wrongSort: 10, phoneRing: 110, phoneRingTime: 3, // 11판: 유모차가 내달리는 속도(m/s)·깨우는 충돌 세기, 짝 맞춘 채 버티는 시간, 엉뚱한 그릇 벌점
   jugFwd: 4.4, jugBack: 4.2, jugMass: 2, flingUp: 3.5, flingFwd: 1.4, flingReach: .42, cartHandle: 1.5,
 };
+
+// 12판 엽전 값(냥). 예산이 있는 판에서 서랍 카드에 보여 주고, 놓은 소품 값의 합이 예산을 넘으면 놓을 수 없어요.
+export const PRICES = { gomusin: 1, dosirak: 1, kimchi: 1, mompe: 2, darai: 2, hojokban: 2, bowl: 2, jangdok: 2, fan: 3, cooker: 3, walker: 3, tv: 3, dog: 3, speaker: 4, tiller: 5, popper: 6 };
