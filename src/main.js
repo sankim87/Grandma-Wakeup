@@ -659,7 +659,7 @@ buildBedding(bench);
 world.add(bench);
 
 // 댓돌
-const stoneMesh = SC.buildStep(STONE); stoneMesh.position.set(STONE.x, 0, STONE.z); world.add(stoneMesh); // 23차: 다듬은 화강암 댓돌
+const stoneMesh = SC.buildStep(STONE); stoneMesh.position.set(STONE.x, 0, STONE.z); world.add(stoneMesh); // 24차: 다듬은 화강암 댓돌
 
 function label(text, color = '#2d2a22') {
   const c = document.createElement('canvas'); c.width = 256; c.height = 80;
@@ -733,7 +733,7 @@ function bakeTextured(group) {
   return group;
 }
 function shadowAll(g) { g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return g; }
-const { buildTree, buildWoodpile, buildStoneWall } = SC; // 23차: 배경 소품은 scenery.js에서 만들어요
+const { buildTree, buildWoodpile, buildStoneWall } = SC; // 24차: 배경 소품은 scenery.js에서 만들어요
 // 11판 좌판 진열대: scenery.js buildCounter
 // 14판 아치 선과 시장 아치
 async function buildExit(z) {
