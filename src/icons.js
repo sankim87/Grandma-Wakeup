@@ -143,3 +143,8 @@ export const FACES_SVG = {
   hot: face(`<path d="M18 31 L28 35M46 31 L36 35" ${E}/><circle cx="24" cy="39" r="2.4" fill="#3a2412"/><circle cx="40" cy="39" r="2.4" fill="#3a2412"/>`, `<path d="M26 50 Q32 45 38 50" ${E}/>`, `<g stroke="#e23b3b" stroke-width="1.65" stroke-linecap="round" fill="none"><path d="M46 8 q0 5 5 5M56 8 q0 5-5 5M46 18 q0-5 5-5M56 18 q0-5-5-5"/></g>`, '#ffb79a'),
   wake: face(`<circle cx="24" cy="36" r="5" fill="#fff" stroke="#3a2412" stroke-width="1.43"/><circle cx="40" cy="36" r="5" fill="#fff" stroke="#3a2412" stroke-width="1.43"/><circle cx="24" cy="36" r="2" fill="#3a2412"/><circle cx="40" cy="36" r="2" fill="#3a2412"/>`, `<ellipse cx="32" cy="49" rx="5" ry="4.5" fill="#7a2a20" stroke="#3a2412" stroke-width="1.32"/>`, `<path d="M8 10 L14 16M56 10 L50 16M32 0 L32 6" stroke="#ffd23f" stroke-width="1.87" stroke-linecap="round"/>`, '#ffc2a0'),
 };
+
+// 낮잠 지도 카드 그림 (26차): 판마다 컨셉 소품을 생성 AI 그림 한 장(4×4)으로 그린 뒤 하나씩 잘라 투명 WebP로 넣었어요.
+// 원본 시트와 자르는 법은 img/stage/README.md에 있어요. 위의 SVG는 작은 자리(장 칸 자물쇠 등)에 계속 써요.
+const ART_GOALS = ['basket', 'stone', 'broadcast', 'eave', 'wake', 'defuse', 'find', 'sabotage', 'melody', 'mask', 'sort', 'phone', 'whisper', 'exit', 'lock', 'soon'];
+export const stageArt = (goal, label = '') => `<img class="gi gi-art" src="img/stage/${ART_GOALS.includes(goal) ? goal : 'basket'}.webp" alt="${label}" width="256" height="256" decoding="async" draggable="false">`;

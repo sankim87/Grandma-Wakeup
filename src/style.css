@@ -111,6 +111,10 @@ h1,h2{margin:0;letter-spacing:.01em}
 @keyframes giBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 .st-icon.dim{filter:grayscale(1) opacity(.45)}
 .st-soon{position:absolute;right:12%;top:18%;z-index:2;font-style:normal}.st-soon .gi{width:30px;height:30px;display:block}
+/* 26차: 생성 그림 아이콘은 테두리·그늘이 그림에 있어서 조금 크게, 그림자는 얇게 */
+.st-icon .gi-art{width:76px;height:76px;object-fit:contain;-webkit-user-drag:none;user-select:none}
+.st-icon:has(.gi-art){top:47%;filter:drop-shadow(0 3px 0 rgba(0,0,0,.18))}
+.st-soon .gi-art{width:34px;height:34px}
 .st-sun{position:absolute;right:14px;top:12px;width:28px;height:28px;border-radius:50%;background:#ffe27a;box-shadow:0 0 18px 6px rgba(255,200,90,.7)}
 .st-rain{position:absolute;inset:0;background:repeating-linear-gradient(105deg,transparent 0 9px,rgba(255,255,255,.45) 9px 10px);animation:rain .6s linear infinite}
 @keyframes rain{to{background-position:0 20px}}
@@ -385,7 +389,7 @@ body.cutting #hud>*{opacity:0!important;pointer-events:none!important}
   .intro-foot{bottom:6px}.intro-foot .small{padding:4px 10px;font-size:12px}
   .select-card h1{font-size:26px}.sel-sub{display:none}.star-total{font-size:16px;padding:4px 10px}
   .stage-list{gap:8px}.stage-btn:nth-child(even){margin-top:14px}
-  .st-art{height:56px}.st-icon{font-size:30px}.st-icon .gi{width:40px;height:40px}.st-soon .gi{width:20px;height:20px}.st-num{top:38px;width:30px;height:30px;font-size:16px}
+  .st-art{height:56px}.st-icon{font-size:30px}.st-icon .gi{width:40px;height:40px}.st-icon .gi-art{width:46px;height:46px}.st-icon:has(.gi-art){top:45%}.st-soon .gi{width:20px;height:20px}.st-soon .gi-art{width:24px;height:24px}.st-num{top:38px;width:30px;height:30px;font-size:16px}
   .st-body{padding:18px 6px 4px}.st-body b{font-size:15px}.st-body small{display:none}.st-goal{font-size:11px}
   .stage-btn{padding-bottom:6px}.stage-btn .s i{font-size:16px}
   .trail{margin-bottom:8px}
