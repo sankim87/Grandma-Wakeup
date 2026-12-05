@@ -47,6 +47,13 @@ export const ICONS = {
     <rect x="26" y="22" width="12" height="7" rx="3" fill="#2c2c34" ${S}/>
     <path d="M16 44 L48 44" stroke="#9aa3b5" stroke-width="1.32"/>
     <path d="M12 52 L52 52 L48 58 L16 58 Z" fill="#ff6b3d" ${S}/>`, '주전자'),
+  // 14판 시장 아치와 유모차
+  exit: svg(`
+    <path d="M6 58 V18 Q32 2 58 18 V58" fill="none" stroke="#d94f3a" stroke-width="6" stroke-linejoin="round"/>
+    <rect x="14" y="12" width="36" height="9" rx="2" fill="#e8b84a" ${S}/>
+    <rect x="22" y="34" width="20" height="14" rx="2" fill="#2f4aa8" ${S}/>
+    <circle cx="25" cy="52" r="3.5" fill="#fff8e6" ${S}/><circle cx="39" cy="52" r="3.5" fill="#fff8e6" ${S}/>
+    <path d="M42 34 L46 28" ${S}/>`, '아치'),
   // 13판 자물쇠와 말풍선
   whisper: svg(`
     <path d="M8 10 H40 Q46 10 46 16 V28 Q46 34 40 34 H22 L14 42 V34 H8 Q4 34 4 28 V16 Q4 10 8 10 Z" fill="#fff8e6" ${S}/>

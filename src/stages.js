@@ -190,13 +190,26 @@ export const STAGES = [
     star3: { kind: 'maxGauge', below: 86, text: '게이지가 한 번도 86을 넘지 않아요' },
     hint: '게이지는 소리가 멈추고 3초 동안 그대로 있어요. 큰 소리 한 번으로 60을 넘기고, 숫자를 다 들은 뒤에 TV를 켜 보세요.',
   },
+  {
+    id: 14, time: 'dusk', sunset: true, chapter: 3, scene: 'market', name: '장날 파장', goal: 'exit',
+    brief: '해가 기울어 파장이에요. 할매 장바구니 유모차를 시장 아치 밖(앞쪽 점선)으로 내보내 주세요. 12초에는 공중전화 벨이 울려요.',
+    learn: '유모차가 아치 선을 넘고, 공중전화 수화기도 내려가 있어야 성공이에요. 방앗간은 8초와 16초에 3초씩 쿵더쿵 찧어서 그동안 소리를 숨겨 줘요. 좌판이 유모차의 곧은 길을 막고 있어요.',
+    unlock: [], limit: 22, hands: 2, ringAt: 12, exitZ: 2.5,
+    mill: { at: [8, 16], len: 3 },
+    obstacles: [{ kind: 'counter', x: -2.6, z: 1.7, axis: 'x' }],
+    fixtures: [
+      { type: 'walker', x: -2.6, z: -.4, rot: 0, tag: 'goal' },
+      { type: 'phone', x: -.9, z: 3.55, rot: 4 },
+    ],
+    star3: { kind: 'hands', max: 1, text: '손으로 1번만 던져요' },
+    hint: '유모차는 맞은 쪽이 아니라 보는 쪽(앞)으로 내달려요. 옆에서 다라이로 밀어 좌판을 비켜 가게 하거나, 경운기로 밀어 보세요.',
+  },
 ];
 
 // 장(chapter) 이름. 낮잠 지도에서 장마다 칸을 나눠요.
 export const CHAPTERS = { 1: '1장 마당 낮잠', 2: '2장 뒤뜰과 대문', 3: '3장 읍내 장날' };
 // 아직 만들지 않은 판. 낮잠 지도에 잠긴 카드로 미리 보여 줘요.
 export const COMING = [
-  { id: 14, chapter: 3, name: '장날 파장' },
 ];
 
 // 7판 잠꼬대 단서. 정답 그릇마다 3줄: 맞는 곳 1줄, 아닌 곳 2줄이에요. 순서는 섞어서 보여 줘요.

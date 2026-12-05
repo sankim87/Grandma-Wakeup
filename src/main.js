@@ -282,6 +282,7 @@ function missionOf(st) {
     case 'find': { const box = items.filter(i => i.fixed && ['najeon', 'ricebox', 'jangdok'].includes(i.pl.type)); const ps = box.map(at); const mid = ps.reduce((a, b) => a.add(b), P(0, 0, 0)).multiplyScalar(1 / Math.max(1, ps.length)); return [{ p: mid, t: '잠꼬대를 듣고 맞는 그릇을 열어', also: ps }, { p: head, t: '금가락지를 찾아 드려요' }]; }
     case 'melody': { const b = items.find(i => i.pl.type === 'bike'); return [{ p: at(b), t: '깡 → 따르릉 → 쨍 → 노래 순서로' }, { p: head, t: '할배 자장가를 들려 드려요' }]; }
     case 'sabotage': return [{ p: at(goalItem('bowl')), t: '리어카 손잡이 끝 놋주발을' }, { p: P(st.basket.x, .3, st.basket.z), t: '딱 1수로 소쿠리에 넣어요' }];
+    case 'exit': { const w = items.find(i => i.pl.type === 'walker' && i.pl.tag === 'goal'); return [{ p: at(w), t: '장바구니 유모차를' }, { p: P(-1, .3, st.exitZ + .4), t: `아치 밖으로, ${st.ringAt}초 벨도 막아요`, also: [at(items.find(i => i.pl.type === 'phone'))] }]; }
     case 'whisper': { const tv = items.find(i => i.pl.type === 'tv'); return [{ p: head, t: '게이지 60~85로 반쯤 깨워 번호를 듣고' }, { p: at(tv), t: '다시 30 아래로 재워요' }]; }
     case 'phone': { const ph = items.find(i => i.pl.type === 'phone'); return [{ p: at(ph).setY(1.6), t: `${st.ringAt}초 벨이 울리기 전에` }, { p: at(ph).setY(1.1), t: `${st.budget}냥 안에서 수화기를 내려요` }]; }
     case 'sort': { const k = at(items.find(i => i.pl.tag === 'kimchi')), g = at(items.find(i => i.pl.tag === 'gam')), s = at(items.find(i => i.pl.tag === 'shoe')); return [{ p: k.clone().lerp(g, .5), t: '김치·감·고무신을', also: [k, g, s] }, { p: P(st.shoe.x, .3, st.shoe.z), t: '다라이·유모차·신발 자리로' }]; }
@@ -712,6 +713,19 @@ function buildCounter(o) {
   const basket = new THREE.Mesh(new THREE.CylinderGeometry(.16, .12, .1, 14, 1, true), new THREE.MeshStandardMaterial({ color: '#c9a463', roughness: .9, side: THREE.DoubleSide }));
   basket.position.set(0, r.h + .05, o.axis === 'z' ? -.2 : 0); g.add(basket);
   g.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+  return g;
+}
+// 14판 아치 선과 시장 아치
+async function buildExit(z) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(YARD.maxX - YARD.minX, .12), new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: .75, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(0, .015, z); g.add(m);
+  const l = wl(label('아치 선: 여기를 넘으면 밖', '#92400e')); l.position.set(-2.6, .4, z + .25); l.scale.multiplyScalar(.8); g.add(l);
+  try {
+    const mod = await import(`${A.assetBase()}sets/village-market/buildings/market-arch/market-arch.js`);
+    const a = mod.createMarketArch({}); a.root.position.set(-.6, 0, YARD.maxZ + 3.4); a.root.scale.setScalar(.62); a.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.add(a.root); g.userData.arch = a;
+  } catch (e) { console.warn('시장 아치를 못 불러왔어요', e); }
   return g;
 }
 // 12판 수레 길: 부스 둘레에 소품을 못 놓는 점선 원
@@ -1224,6 +1238,7 @@ async function loadStage(id) {
   if (stage.pallet) stageDeco.add(buildPallet(stage.pallet));
   if (stage.shoe) stageDeco.add(buildShoeSpot(stage.shoe));
   if (stage.noPlace) stageDeco.add(buildNoPlace(stage.noPlace));
+  if (stage.exitZ != null) stageDeco.add(await buildExit(stage.exitZ));
   if (stage.mill?.zone) stageDeco.add(buildMillZone(stage.mill.zone));
   for (const o of stage.obstacles || []) stageDeco.add(buildObstacle(o));
   buildingVis.length = 0;
@@ -1437,7 +1452,7 @@ function updateMeters() {
   if (stage.boilAt) txt = sim?.doused ? '불 꺼짐!' : t < stage.boilAt ? `주전자 끓기까지 ${(stage.boilAt - t).toFixed(1)}초` : '삐이익!';
   if (stage.goal === 'whisper') { const w = sim?.whispered; txt = w != null ? (sim.result ? '번호 다 들음' : `다시 재우기 ${Math.max(0, w + TUNE.whisperWindow - t).toFixed(1)}초`) : `잠꼬대 ${sim?.whisperShown || 0} / 3`; }
   if (stage.ringAt != null) txt = sim?.offHookAt != null ? '수화기 내림!' : t < stage.ringAt ? `전화벨까지 ${(stage.ringAt - t).toFixed(1)}초` : '따르르릉!';
-  if (stage.mill) { const M = stage.mill, on = M.at.find(a => t >= a && t <= a + M.len), next = M.at.find(a => a > t); txt = on != null ? `쿵더쿵 중! ${(on + M.len - t).toFixed(1)}초 남음` : next != null ? `쿵더쿵까지 ${(next - t).toFixed(1)}초` : '방앗간 쉬는 중'; ev.classList.toggle('mill-on', on != null); }
+  if (stage.mill) { const ring = txt; const M = stage.mill, on = M.at.find(a => t >= a && t <= a + M.len), next = M.at.find(a => a > t); txt = (ring ? ring + ' · ' : '') + (on != null ? `쿵더쿵 중! ${(on + M.len - t).toFixed(1)}초 남음` : next != null ? `쿵더쿵까지 ${(next - t).toFixed(1)}초` : '방앗간 쉬는 중'); ev.classList.toggle('mill-on', on != null); }
   else ev.classList.remove('mill-on');
   const hasCooker = items.some(i => i.pl.type === 'cooker');
   if (!txt && hasCooker) txt = t < TUNE.steamDelay ? `밥솥 김까지 ${(TUNE.steamDelay - t).toFixed(1)}초` : '';
@@ -2065,6 +2080,7 @@ function handleEvent(e) {
     case 'break': shakeScreen(.4); hitStop(140); audio.sfx('break', it.group.position); audio.impact('clay', 'stone', 6, it.group.position); audio.impact('glass', 'dirt', 4, it.group.position, .5); puff(it.pl.x, .5, it.pl.z, '#7a4a2a', 26, 2.4, 1.6); it.asset.root.visible = false; halmae.say(LINES.broken, true); break;
     case 'whisper': { const d = e.digit; whisperHeard[e.n - 1] = d; halmae.say(e.n === 1 ? `음냐… 외상 장부…\n…${d}…` : e.n === 2 ? `…${d}… 그라고…` : `…${d}… 드르렁…`, false); floatText(`${e.n}번째 숫자: ${d}`, HALMAE_HEAD.x, 1.9, HALMAE_HEAD.z, '#7c3aed'); audio.sfx('mumble'); break; }
     case 'whisper-lost': floatText('잠꼬대가 끊겼어요', HALMAE_HEAD.x, 1.7, HALMAE_HEAD.z, '#64748b'); break;
+    case 'exit': floatText('아치 밖으로 나감!', it.group.position.x, 1.4, it.group.position.z, '#2f6b4f'); audio.sfx('cover'); break;
     case 'offhook': it.asset.playGag?.(); audio.sfx('click', it.group.position); floatText('덜컥! 수화기 내림', it.group.position.x, 2.4, it.group.position.z, '#2f6b4f'); ripple(it.group.position.x, it.group.position.z, 1, '#22c55e', .7); break;
     case 'ring': audio.sfx('bell', it.group.position); setTimeout(() => audio.sfx('bell', it.group.position), 450); shakeScreen(.3); floatText('따르르르릉!', it.group.position.x, 2.6, it.group.position.z, '#b91c1c'); break;
     case 'dash': audio.sfx('trot', it.group.position, .35); kick(it, .8, 4); { const c = it.group.position; floatText('덜컹덜컹!', c.x, 1.3, c.z, '#7c2d12'); } break;
@@ -2509,6 +2525,7 @@ const STAGE_LOOK = {
   sort: { goal: '김치·감·고무신 제자리' },
   phone: { goal: '8냥으로 전화벨 막기' },
   whisper: { goal: '잠꼬대로 번호 듣고 다시 재우기' },
+  exit: { goal: '유모차 내보내고 전화벨 막기' },
 };
 let selChapter = null;
 function showSelect() {
