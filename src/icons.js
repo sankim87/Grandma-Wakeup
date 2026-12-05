@@ -47,6 +47,13 @@ export const ICONS = {
     <rect x="26" y="22" width="12" height="7" rx="3" fill="#2c2c34" ${S}/>
     <path d="M16 44 L48 44" stroke="#9aa3b5" stroke-width="1.32"/>
     <path d="M12 52 L52 52 L48 58 L16 58 Z" fill="#ff6b3d" ${S}/>`, '주전자'),
+  // 13판 자물쇠와 말풍선
+  whisper: svg(`
+    <path d="M8 10 H40 Q46 10 46 16 V28 Q46 34 40 34 H22 L14 42 V34 H8 Q4 34 4 28 V16 Q4 10 8 10 Z" fill="#fff8e6" ${S}/>
+    <path d="M14 22 H36" stroke="#7c3aed" stroke-width="2.4" stroke-dasharray="3 4" stroke-linecap="round"/>
+    <rect x="32" y="38" width="26" height="20" rx="3" fill="#e8b84a" ${S}/>
+    <path d="M37 38 V32 Q45 24 53 32 V38" fill="none" ${S}/>
+    <circle cx="45" cy="48" r="3" fill="${O}"/>`, '자물쇠'),
   // 12판 공중전화와 엽전
   phone: svg(`
     <rect x="14" y="6" width="30" height="52" rx="4" fill="#d94f3a" ${S}/>

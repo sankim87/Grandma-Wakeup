@@ -577,3 +577,14 @@ body.tut #drawer .card:not(.tut-focus),body.tut #play:not(.tut-focus){opacity:.4
 
 #drawer .card .price { position: absolute; top: 4px; right: 4px; background: #e8b84a; color: #3b2106; font-size: 11px; padding: 1px 5px; border-radius: 8px; }
 #drawer .card { position: relative; }
+
+/* 13판 자물쇠 다이얼 */
+.code-dial { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10, 16, 40, .55); z-index: 60; }
+.code-dial .code-card { background: #1e2a6b; color: #fff8e6; border: 3px solid #e8b84a; border-radius: 18px; padding: 20px 24px; text-align: center; max-width: calc(100vw - 32px); }
+.code-dial .code-card b { font-size: 20px; color: #ffd23f; }
+.code-dial .code-card p { margin: 6px 0 14px; font-size: 14px; }
+.code-dial .dials { display: flex; gap: 12px; justify-content: center; margin-bottom: 16px; }
+.code-dial .dial { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.code-dial .dial span { font-size: 34px; font-weight: 800; width: 52px; background: #fff8e6; color: #3b2106; border-radius: 10px; }
+.code-dial .dial button { width: 52px; height: 36px; border-radius: 10px; border: 0; background: #2f4aa8; color: #fff; font-size: 16px; cursor: pointer; }
+.code-dial .open { padding: 10px 28px; font-size: 18px; }

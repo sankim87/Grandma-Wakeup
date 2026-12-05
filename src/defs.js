@@ -226,7 +226,8 @@ export const TUNE = {
   dogMass: .7, dogReach: .5, dogFront: .78, dogDelay: .35, dogTossFwd: 2.6, dogTossUp: 3.4, dogFetchMax: 3, barkNoise: 14,
   // 3장 10판: 경운기(속도 m/s, 달리는 시간, 시동 소리, 0.5초마다 탈탈 소리), 방앗간 쿵더쿵(소리 숨김 창 길이)
   tillerSpeed: .6, tillerTime: 2.4, tillerNoise: 60, tillerPutt: 12, tillerPuttGap: .5, millLen: 3, sackMass: 1.5,
-  walkerDash: 2.2, walkerDamp: .3, walkerHit: 1.2, crashFling: 2.6, crashUp: 3, crashNoise: 6, gamRoll: 1.2, gamUp: 1.5, sortHold: 1, wrongSort: 10, phoneRing: 110, phoneRingTime: 3, // 11판: 유모차가 내달리는 속도(m/s)·깨우는 충돌 세기, 짝 맞춘 채 버티는 시간, 엉뚱한 그릇 벌점
+  walkerDash: 2.2, walkerDamp: .3, walkerHit: 1.2, crashFling: 2.6, crashUp: 3, crashNoise: 6, gamRoll: 1.2, gamUp: 1.5, sortHold: 1, wrongSort: 10, phoneRing: 110, phoneRingTime: 3,
+  whisperLow: 60, whisperHigh: 85, whisperHold: 3, whisperCalm: 30, whisperWindow: 15, // 13판: 잠꼬대 구간(게이지), 버틸 시간, 다시 재울 기준과 제한 시간 // 11판: 유모차가 내달리는 속도(m/s)·깨우는 충돌 세기, 짝 맞춘 채 버티는 시간, 엉뚱한 그릇 벌점
   jugFwd: 4.4, jugBack: 4.2, jugMass: 2, flingUp: 3.5, flingFwd: 1.4, flingReach: .42, cartHandle: 1.5,
 };
 

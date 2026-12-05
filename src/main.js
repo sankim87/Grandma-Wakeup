@@ -282,6 +282,7 @@ function missionOf(st) {
     case 'find': { const box = items.filter(i => i.fixed && ['najeon', 'ricebox', 'jangdok'].includes(i.pl.type)); const ps = box.map(at); const mid = ps.reduce((a, b) => a.add(b), P(0, 0, 0)).multiplyScalar(1 / Math.max(1, ps.length)); return [{ p: mid, t: '잠꼬대를 듣고 맞는 그릇을 열어', also: ps }, { p: head, t: '금가락지를 찾아 드려요' }]; }
     case 'melody': { const b = items.find(i => i.pl.type === 'bike'); return [{ p: at(b), t: '깡 → 따르릉 → 쨍 → 노래 순서로' }, { p: head, t: '할배 자장가를 들려 드려요' }]; }
     case 'sabotage': return [{ p: at(goalItem('bowl')), t: '리어카 손잡이 끝 놋주발을' }, { p: P(st.basket.x, .3, st.basket.z), t: '딱 1수로 소쿠리에 넣어요' }];
+    case 'whisper': { const tv = items.find(i => i.pl.type === 'tv'); return [{ p: head, t: '게이지 60~85로 반쯤 깨워 번호를 듣고' }, { p: at(tv), t: '다시 30 아래로 재워요' }]; }
     case 'phone': { const ph = items.find(i => i.pl.type === 'phone'); return [{ p: at(ph).setY(1.6), t: `${st.ringAt}초 벨이 울리기 전에` }, { p: at(ph).setY(1.1), t: `${st.budget}냥 안에서 수화기를 내려요` }]; }
     case 'sort': { const k = at(items.find(i => i.pl.tag === 'kimchi')), g = at(items.find(i => i.pl.tag === 'gam')), s = at(items.find(i => i.pl.tag === 'shoe')); return [{ p: k.clone().lerp(g, .5), t: '김치·감·고무신을', also: [k, g, s] }, { p: P(st.shoe.x, .3, st.shoe.z), t: '다라이·유모차·신발 자리로' }]; }
     case 'mask': return [{ p: at(goalItem('sack')), t: '쌀자루를' }, { p: P(st.pallet.x, .3, st.pallet.z), t: '쿵더쿵 소리에 숨겨 파렛트로' }];
@@ -1215,6 +1216,7 @@ async function loadStage(id) {
   stageDeco.clear();
   for (const v of buildingVis) { scene.remove(v.stream); v.stream.geometry.dispose(); }
   // 7판: 판을 열 때마다 정답 그릇이 바뀌어요. 같은 판 안에서 되감아도 그대로예요.
+  if (stage.goal === 'whisper') { const q = params.get('code'); stage.code = q && /^\d{3}$/.test(q) ? [...q].map(Number) : [0, 0, 0].map(() => 1 + Math.floor(Math.random() * 9)); }
   if (stage.answers) { stage.answer = params.get('answer') && stage.answers.includes(params.get('answer')) ? params.get('answer') : stage.answers[Math.floor(Math.random() * stage.answers.length)]; }
   if (stage.basket) stageDeco.add(buildBasket(stage.basket));
   if (stage.goal === 'eave') stageDeco.add(buildEave());
@@ -1433,6 +1435,7 @@ function updateMeters() {
   if (stage.broadcastAt) txt = t < stage.broadcastAt ? `방송까지 ${(stage.broadcastAt - t).toFixed(1)}초` : '방송 중!';
   if (stage.rainAt) txt = `소나기까지 ${Math.max(0, stage.rainAt - t).toFixed(1)}초`;
   if (stage.boilAt) txt = sim?.doused ? '불 꺼짐!' : t < stage.boilAt ? `주전자 끓기까지 ${(stage.boilAt - t).toFixed(1)}초` : '삐이익!';
+  if (stage.goal === 'whisper') { const w = sim?.whispered; txt = w != null ? (sim.result ? '번호 다 들음' : `다시 재우기 ${Math.max(0, w + TUNE.whisperWindow - t).toFixed(1)}초`) : `잠꼬대 ${sim?.whisperShown || 0} / 3`; }
   if (stage.ringAt != null) txt = sim?.offHookAt != null ? '수화기 내림!' : t < stage.ringAt ? `전화벨까지 ${(stage.ringAt - t).toFixed(1)}초` : '따르르릉!';
   if (stage.mill) { const M = stage.mill, on = M.at.find(a => t >= a && t <= a + M.len), next = M.at.find(a => a > t); txt = on != null ? `쿵더쿵 중! ${(on + M.len - t).toFixed(1)}초 남음` : next != null ? `쿵더쿵까지 ${(next - t).toFixed(1)}초` : '방앗간 쉬는 중'; ev.classList.toggle('mill-on', on != null); }
   else ev.classList.remove('mill-on');
@@ -2060,6 +2063,8 @@ function handleEvent(e) {
     case 'thud': { const l = lvOf(e); audio.sfx('thud', it.group.position, .35 + .75 * l); audio.impact('basin', 'dirt', e.speed || 3, it.group.position); kick(it, 1 + 2.4 * l, 3); puff(it.group.position.x, .1, it.group.position.z, '#d8c29a', 3 + Math.round(8 * l), .5 + .6 * l, .8); break; }
     case 'rattle': it.asset.playGag(); audio.sfx('rattle', it.group.position); audio.impact('clay', 'dirt', e.speed || 2, it.group.position, .8); kick(it, .6, 3.5); break;
     case 'break': shakeScreen(.4); hitStop(140); audio.sfx('break', it.group.position); audio.impact('clay', 'stone', 6, it.group.position); audio.impact('glass', 'dirt', 4, it.group.position, .5); puff(it.pl.x, .5, it.pl.z, '#7a4a2a', 26, 2.4, 1.6); it.asset.root.visible = false; halmae.say(LINES.broken, true); break;
+    case 'whisper': { const d = e.digit; whisperHeard[e.n - 1] = d; halmae.say(e.n === 1 ? `음냐… 외상 장부…\n…${d}…` : e.n === 2 ? `…${d}… 그라고…` : `…${d}… 드르렁…`, false); floatText(`${e.n}번째 숫자: ${d}`, HALMAE_HEAD.x, 1.9, HALMAE_HEAD.z, '#7c3aed'); audio.sfx('mumble'); break; }
+    case 'whisper-lost': floatText('잠꼬대가 끊겼어요', HALMAE_HEAD.x, 1.7, HALMAE_HEAD.z, '#64748b'); break;
     case 'offhook': it.asset.playGag?.(); audio.sfx('click', it.group.position); floatText('덜컥! 수화기 내림', it.group.position.x, 2.4, it.group.position.z, '#2f6b4f'); ripple(it.group.position.x, it.group.position.z, 1, '#22c55e', .7); break;
     case 'ring': audio.sfx('bell', it.group.position); setTimeout(() => audio.sfx('bell', it.group.position), 450); shakeScreen(.3); floatText('따르르르릉!', it.group.position.x, 2.6, it.group.position.z, '#b91c1c'); break;
     case 'dash': audio.sfx('trot', it.group.position, .35); kick(it, .8, 4); { const c = it.group.position; floatText('덜컹덜컹!', c.x, 1.3, c.z, '#7c2d12'); } break;
@@ -2369,7 +2374,22 @@ function halmaeReact(e) {
 }
 
 let lastWakeLine = '';
+// 13판: 판이 끝나면 자물쇠 다이얼에 들은 번호 3개를 넣어요.
+const whisperHeard = [];
+function askCode() {
+  return new Promise(res => {
+    const box = document.createElement('div'); box.className = 'code-dial';
+    const fill = params.has('solution') ? stage.code : [0, 0, 0];
+    box.innerHTML = `<div class="code-card"><b>외상 장부 자물쇠</b><p>할매가 잠꼬대로 말한 번호를 맞춰요.</p><div class="dials">${fill.map((d, i) => `<div class="dial"><button data-i="${i}" data-d="1">▲</button><span>${d}</span><button data-i="${i}" data-d="-1">▼</button></div>`).join('')}</div><button class="primary open">열기</button></div>`;
+    const v = [...fill];
+    box.querySelectorAll('.dial button').forEach(b => b.onclick = () => { const i = +b.dataset.i; v[i] = (v[i] + +b.dataset.d + 10) % 10; b.parentElement.querySelector('span').textContent = v[i]; audio.sfx('click'); });
+    box.querySelector('.open').onclick = () => { box.remove(); res(v.join('') === stage.code.join('')); };
+    document.body.appendChild(box);
+    if (params.has('solution') && !params.has('dialshot')) setTimeout(() => box.querySelector('.open').click(), 1200);
+  });
+}
 async function onEnd(e) {
+  if (stage.goal === 'whisper' && e.ok) { const right = await askCode(); if (!right) e = { ...e, ok: false, reason: 'wrongCode' }; else audio.sfx('clear'); }
   const result = { ok: e.ok, reason: e.reason };
   const stats = sim.stats();
   mode = 'result';
@@ -2414,6 +2434,9 @@ async function onEnd(e) {
     timeout: stage.goal === 'melody' ? `악보를 ${sim?.melody.best || 0}칸까지 채웠어요. 깡 → 따르릉 → 쨍 → 노래 순서를 맞춰 보세요.` : '시간이 다 됐어요. 연쇄가 목표까지 닿지 않았어요.',
     rain: '소나기가 왔는데 아직 처마 밑에 안 들어간 물건이 있어요.',
     melody: '',
+    restless: '번호는 들었지만 15초 안에 할매를 다시 재우지 못했어요. TV 트로트를 켜 보세요.',
+    wrongCode: `자물쇠가 안 열려요. 할매가 말한 번호는 ${stage.code ? stage.code.join(' ') : ''}였어요.`,
+    budget: '엽전이 모자라요.',
     shattered: '놋주발이 떨어져 깨졌어요. 리어카가 던지는 쪽을 바꾸거나, 떨어지는 길을 막아 보세요.',
   }[e.reason];
   if (reasonText) msg = reasonText;
@@ -2451,7 +2474,7 @@ function showResult(ok, stars, msg, signature, stats, quote = '', e = {}) {
   $('result-list').innerHTML = [
     ['목표를 이뤄요', 1], ['처음 풀이와 다른 연쇄로 한 번 더 성공해요', 2], [s3, 3],
   ].map(([t, n]) => `<li class="${total.includes(n) ? 'on' : ''}">${t}</li>`).join('');
-  let extra = ok ? `\n이번 연쇄: ${stats.order.map(t => PROPS[t]?.name || ({ mill: '방앗간 쿵더쿵' })[t] || t).join(' → ')}` : '';
+  let extra = ok ? `\n이번 연쇄: ${stats.order.map(t => PROPS[t]?.name || ({ mill: '방앗간 쿵더쿵', whisper: '할매 잠꼬대' })[t] || t).join(' → ')}` : '';
   const tutNote = tut.justDone; if (tut.justDone) { tut.justDone = false; extra += '\n잘했어요! 할매 잠 게이지가 낮을수록 할매가 푹 자요. 별 3개는 서로 다른 연쇄로 모아요.'; }
   $('result-msg').classList.toggle('tut-note', tutNote);
   $('result-msg').classList.toggle('diag', !ok && !!msg);
@@ -2485,6 +2508,7 @@ const STAGE_LOOK = {
   mask: { goal: '쿵더쿵에 숨겨 쌀자루 옮기기' },
   sort: { goal: '김치·감·고무신 제자리' },
   phone: { goal: '8냥으로 전화벨 막기' },
+  whisper: { goal: '잠꼬대로 번호 듣고 다시 재우기' },
 };
 let selChapter = null;
 function showSelect() {
