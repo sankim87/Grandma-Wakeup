@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { initPhysics, createSim, DT, toWorld, starsFor, obstacleRect } from './sim.js';
 import { PROPS, PROP_ORDER, DIRS, yawOf, TUNE, BUILDINGS, PRICES } from './defs.js';
 import { STAGES, CHAPTERS, COMING, YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE, LINES, CLUES } from './stages.js';
+import { SLEEP_TALKS, WAKE_SCENES, STAGE_TALK_GOALS, drawScene, lineFor } from './cutscenes.js';
 import * as A from './assets.js';
 import * as audio from './audio.js';
 import { THEMES, THEME_ORDER, DEFAULT_THEME } from './themes.js';
@@ -329,9 +330,11 @@ async function playStageIntro() {
   await cutWait(900); if (!alive()) return finishCut(tk);
   faceShot(1.7, 1.05); halmae.expr('stir', .25); audio.sfx('stir');
   await cutWait(350); if (!alive()) return finishCut(tk);
-  const line = stage.id === 1 && !save.tutDone ? '시끄러우면… 깬다잉… 쿨쿨…' : stage.id === 5 ? LINES.stage5Start : stage.goal === 'sabotage' ? LINES.chulsoo : stage.goal === 'melody' ? LINES.grandpa : (LINES.talk[save.variant] || LINES.talk.both);
-  cutBars(true, line); audio.sfx('mumble');
-  await cutWait(1500); if (!alive()) return finishCut(tk);
+  // 잠꼬대: 판 이야기와 이어지는 판은 정해진 한 줄, 나머지는 잠꼬대 목록에서 돌려 가며 골라요.
+  const fixed = stage.id === 1 && !save.tutDone ? '시끄러우면… 깬다잉… 쿨쿨…' : stage.id === 5 ? LINES.stage5Start : stage.goal === 'sabotage' ? LINES.chulsoo : stage.goal === 'melody' ? LINES.grandpa : null;
+  const talk = fixed ? { id: 'stage', beats: [{ e: 'stir', say: fixed, sfx: 'mumble', ms: 1500 }] } : drawTalk();
+  cut.talkId = talk.id;
+  if (!await playBeats(talk.beats, alive)) return finishCut(tk);
   halmae.expr('sleep', .4); cutBars(true);
   cut.shot = 'yard'; audio.sfx('swoosh');
   const ms = missionOf(stage);
@@ -346,6 +349,66 @@ async function playStageIntro() {
   endCine(); audio.sfx('swoosh');
   await cutWait(900);
   finishCut(tk);
+}
+// 주소에 ?talk=<id> 또는 ?wake=<id>를 붙이면 그 장면만 나와요(장면 확인용).
+function drawTalk() { const f = SLEEP_TALKS.find(x => x.id === params.get('talk')); if (f) return f; save.scenes ||= {}; const t = drawScene(SLEEP_TALKS, save.scenes, 'talk', stage.goal); writeSave(); return t; }
+function drawWake() { const f = WAKE_SCENES.find(x => x.id === params.get('wake')); if (f) return f; save.scenes ||= {}; const w = drawScene(WAKE_SCENES, save.scenes, 'wake', stage.goal); writeSave(); return w; }
+// 컷씬 박자 하나씩: 표정 → 효과음 → 연출 → 대사, 그리고 ms만큼 머물러요. 건너뛰면 바로 끝까지 가요.
+async function playBeats(beats, alive, angry = false) {
+  for (const b of beats) {
+    if (b.e) halmae.expr(b.e, .2);
+    if (b.sfx) audio.sfx(b.sfx);
+    cutFx(b.fx);
+    cutBars(true, lineFor(b.say, save.variant), angry);
+    await cutWait(b.ms || 1300); if (!alive()) return false;
+  }
+  return true;
+}
+function cutFx(fx) {
+  if (!fx || !halmae) return;
+  const h = mood.head, feet = halmae.root.position;
+  switch (fx) {
+    case 'z': for (let i = 0; i < 3; i++) setTimeout(() => spawnMark('z', .08 + i * .03, 1.8, [.06, .18, .03], [.08 + i * .04, .1 + i * .05, 0]), i * 260); break;
+    case 'flinch': flinch.vy += 2.6; flinch.side = -flinch.side; flinch.vr += flinch.side * 9; break;
+    case 'sweat': sweatBurst(6); break;
+    case 'vein': spawnMark('vein', .1, 1.3, [0, .02, 0], [-.12, .1, .05]); break;
+    case 'peek': snoreT = -2; faceShot(1.0, .82); break;
+    case 'close': faceShot(.86, .7); shakeScreen(.25); break;
+    case 'shake': shakeScreen(.45); break;
+    case 'zoom': focusHalmae(2.6); break;
+    case 'stomp': shakeScreen(.6); puff(h.x, .45, h.z, '#c8a97a', 18, 1.6, 1); ripple(h.x, h.z, 1.2, '#b45309', .6, .5); break;
+    case 'dust': puff(h.x, .5, h.z, '#c8a97a', 14, 1.4, 1); break;
+  }
+  void feet;
+}
+// 기상 컷씬 동작 감독: 할매가 깨기 시작한 순간부터 같은 시간(dt)으로 세어 moves를 차례로 실행해요.
+const wakeDir = { on: false, t: 0, i: 0, moves: [] };
+function startWakeMoves(scene, after) {
+  const moves = [...(scene.moves || [])];
+  if (after) moves.push({ at: 3.05, say: after });
+  moves.sort((a, b) => a.at - b.at);
+  Object.assign(wakeDir, { on: true, t: 0, i: 0, moves, yaw0: null, yawTo: 0 });
+}
+function tickWakeMoves(dt) {
+  if (!wakeDir.on || !halmae) return;
+  wakeDir.t += dt;
+  // 다 일어선 뒤(1.0~1.7초)에는 몸을 화면 쪽으로 돌려서 호통·몸짓이 정면으로 보이게 해요.
+  if (wakeDir.t > 1.0 && wakeDir.t < 1.9) {
+    const r = halmae.root, d = camera.position.clone().sub(r.position);
+    if (wakeDir.yaw0 == null) { wakeDir.yaw0 = r.rotation.y; let to = Math.atan2(d.x, d.z) - wakeDir.yaw0; to = Math.atan2(Math.sin(to), Math.cos(to)); wakeDir.yawTo = wakeDir.yaw0 + to * .85; }
+    const k = Math.min(1, (wakeDir.t - 1.0) / .7), e = k * k * (3 - 2 * k);
+    r.rotation.y = wakeDir.yaw0 + (wakeDir.yawTo - wakeDir.yaw0) * e;
+  }
+  while (wakeDir.i < wakeDir.moves.length && wakeDir.moves[wakeDir.i].at <= wakeDir.t) {
+    const m = wakeDir.moves[wakeDir.i++];
+    if (m.clip) halmae.play(m.clip, { loop: !!m.loop, fade: .12, speed: m.speed || 1 });
+    if (m.e) halmae.expr(m.e, .15);
+    if (m.sfx) audio.sfx(m.sfx);
+    cutFx(m.fx);
+    if (m.text) floatText(m.text, mood.head.x, mood.head.y + .3, mood.head.z, '#d6342c');
+    if (m.say) { showBubble(m.say, true); if (cut.on) cutBars(true, m.say, true); }
+  }
+  if (wakeDir.i >= wakeDir.moves.length && wakeDir.t > 6) wakeDir.on = false;
 }
 function finishCut(tk) {
   if (tk !== cut.token) return;
@@ -2245,7 +2308,7 @@ function tickFlinch(dt) {
   if (flinch.y < 0) { flinch.y = 0; flinch.vy = Math.abs(flinch.vy) > .6 ? -flinch.vy * .25 : 0; }
   flinch.vr += (-180 * flinch.r - 9 * flinch.vr) * h; flinch.r += flinch.vr * h;
   if (flinch.y === 0 && Math.abs(flinch.r) + Math.abs(flinch.vr) < 1e-3) { flinch.r = flinch.vr = 0; }
-  const busy = mode !== 'play';
+  const busy = mode !== 'play' && !(cut.on && mode === 'edit'); // 판 시작 잠꼬대 컷씬에서는 몸 들썩도 보여요
   halmae.root.position.y = flinch.base.y + (busy ? 0 : flinch.y * .5);
   halmae.root.rotation.x = flinch.base.rx + (busy ? 0 : flinch.r * .1);
 }
@@ -2401,21 +2464,26 @@ async function onEnd(e) {
   const wakeLines = LINES.wake[variant];
   if (e.reason === 'woke' || e.reason === 'woke-without-pop') {
     audio.stopBgm();
+    // 기상 컷씬: 5판(깨우기)은 판 대사 그대로, 나머지 판은 기상 컷씬 목록에서 돌려 가며 골라요.
+    const scene = stage.goal === 'wake' ? WAKE_SCENES[0] : drawWake();
     const line = stage.goal === 'wake'
       ? (e.ok ? (stats.chainTypes.length >= 8 ? LINES.stage5Win8 : stats.chain >= 6 ? LINES.stage5Win6 : LINES.stage5Win) : wakeLines[0])
-      : pick(wakeLines, (save.wakeCount = (save.wakeCount || 0) + 1));
-    lastWakeLine = line;
+      : lineFor(scene.line, variant);
+    const after = stage.goal === 'wake' ? '' : lineFor(scene.after, variant);
+    lastWakeLine = [line, after].filter(Boolean).join('\n'); cut.wakeId = scene.id;
     audio.sfx('wake'); setCrisis(false); updatePip(100); audio.setAmbience(null);
     // 과감한 깸 연출: 검은 띠 + 번쩍 + 얼굴 클로즈업(깜짝) → 마당으로 빠져서 벌떡 일어나는 개그
-    const tk = ++cut.token; cut.on = true; cut.skipped = false;
+    const tk = ++cut.token; cut.on = true; cut.skipped = false; cut.wakers = [];
     document.body.classList.add('cutting'); $('cut').classList.remove('hidden'); cutBars(true, '', true);
-    setPip(false); faceShot(1.05, .8); shakeScreen(.9); audio.sfx('cutin');
-    const gag = halmae.playGag(line);
+    setPip(false);
+    if (scene.pre) { faceShot(1.3, 1.0); await playBeats(scene.pre, () => tk === cut.token, true); }
+    faceShot(1.05, .8); shakeScreen(.9); audio.sfx('cutin');
+    const gag = halmae.playGag(line); startWakeMoves(scene, after);
     setTimeout(() => { if (tk !== cut.token) return; cut.shot = 'yard'; focusHalmae(1.9); cutBars(true, line, !(stage.goal === 'wake' && e.ok)); audio.sfx('drum'); }, 1100);
-    await gag;
+    await Promise.all([gag, wait(4100 + (scene.hold || 0))]);
     if (tk === cut.token) { cut.on = false; cut.shot = 'yard'; cutBars(false); document.body.classList.remove('cutting'); setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400); }
     if (stage.goal === 'wake' && e.ok) { halmae.expr('smug', .3); setTimeout(() => halmae.expr('pleased', .3), 1400); }
-    msg = stage.goal === 'wake' ? (e.ok ? '할매가 저녁 드시러 일어나셨어요!' : '할매는 깼지만 뻥튀기가 안 터졌어요.\n뻥튀기를 터뜨려서 깨워야 해요.') : line.replace(/\n/g, ' ');
+    msg = stage.goal === 'wake' ? (e.ok ? '할매가 저녁 드시러 일어나셨어요!' : '할매는 깼지만 뻥튀기가 안 터졌어요.\n뻥튀기를 터뜨려서 깨워야 해요.') : lastWakeLine.replace(/\n/g, ' ');
   } else if (e.ok) {
     setCrisis(false); focusHalmae(1.6);
     msg = pick(LINES.clear, stage.id);
@@ -2642,7 +2710,7 @@ function frame() {
   house?.update?.(dt); updateMarket(dt);
   snoreT += dt;
   if (snoreT > 3.6 && halmae && (mode === 'edit' || mode === 'play') && (!sim || sim.gauge < 30)) { snoreT = 0; audio.sfx('snore'); }
-  halmae?.update(dt);
+  halmae?.update(dt); tickWakeMoves(dt);
   for (let i = effects.length - 1; i >= 0; i--) if (!effects[i].update(adt)) { effects[i].dispose(); effects.splice(i, 1); }
   if (titleOrbit) tickTitleView(performance.now());
   tickCamera(dt);
@@ -2865,7 +2933,7 @@ async function boot() {
     $('loading').classList.add('hidden');
     showTitle();
   }
-  window.__game = { cut, faceCam, aimFaceCam, renderer, get sim() { return sim; }, get mode() { return mode; }, items: () => items, get selected() { return selected; }, tut, buildings: buildingVis, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
+  window.__game = { cut, get halmae() { return halmae; }, drawTalk, drawWake, faceCam, aimFaceCam, renderer, get sim() { return sim; }, get mode() { return mode; }, items: () => items, get selected() { return selected; }, tut, buildings: buildingVis, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
 }
 // ── 15차 A1: 1판 따라 하기 ──
 // 처음 하는 사람이 1판에서 "놓기 → 돌리기 → (하나 더) → 재생"을 손으로 한 번씩 해 봐요.
