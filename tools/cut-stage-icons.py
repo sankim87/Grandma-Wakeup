@@ -1,7 +1,7 @@
 # 낮잠 지도 카드 아이콘 자르기 (26차)
-# 사용: python3 tools/cut-stage-icons.py <원본 2048px 시트.jpg> img/stage <16개 이름,쉼표> 256 5,14
+# 사용: python3 tools/cut-stage-icons.py <원본 2048px 시트.jpg> img/stage <16개 이름,쉼표> 256 5:300,7:80,8:80,11:80,12:80:1000,14:80
 #  - 흰 배경을 테두리부터 지우고, 덩어리를 4×4 칸에 나눠 256px 투명 WebP로 저장해요.
-#  - 마지막 인자: 손잡이·고리 속 흰 구멍을 뚫을 칸 번호(0부터).
+#  - 마지막 인자: 손잡이·고리·바퀴살 속 흰 구멍을 뚫을 칸 규칙(칸 번호는 0부터). 김·말풍선·계기판처럼 원래 흰 곳은 빼요.
 import sys, numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -15,14 +15,18 @@ lab, n = nd.label(white)
 edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
 bg = np.isin(lab, list(edge))
 # 손잡이·자물쇠 고리 속 구멍(테두리에 닿지 않는 흰 덩어리)도 배경으로 뚫어요. 김·말풍선은 그대로 둬요.
-HOLE_CELLS = [int(v) for v in (sys.argv[5].split(',') if len(sys.argv) > 5 and sys.argv[5] else [])]
-if HOLE_CELLS:
+# 칸별 규칙 "칸:최소:최대" (픽셀 수, 최대 생략 가능). 예: 12:80:1000 → 12번 칸에서 80~1000px 구멍만 뚫어요(말풍선 속은 남김).
+HOLES = {}
+for spec in (sys.argv[5].split(',') if len(sys.argv) > 5 and sys.argv[5] else []):
+    parts = spec.split(':')
+    HOLES[int(parts[0])] = (int(parts[1]) if len(parts) > 1 else 300, int(parts[2]) if len(parts) > 2 else 10**9)
+if HOLES:
     sizes = nd.sum(np.ones_like(lab), lab, np.arange(1, n + 1))
     coms = nd.center_of_mass(np.ones_like(lab), lab, np.arange(1, n + 1))
     for i, (sz, (yy, xx)) in enumerate(zip(sizes, coms), 1):
-        if i in edge or sz < 300: continue
+        if i in edge: continue
         k = min(3, int(xx // (W / 4))) + 4 * min(3, int(yy // (H / 4)))
-        if k in HOLE_CELLS: bg |= lab == i
+        if k in HOLES and HOLES[k][0] <= sz <= HOLES[k][1]: bg |= lab == i
 fg = ~bg
 fl, fn = nd.label(fg)
 idx = np.arange(1, fn + 1)
