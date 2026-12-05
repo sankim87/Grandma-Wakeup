@@ -394,10 +394,10 @@ body.cutting #hud>*{opacity:0!important;pointer-events:none!important}
 /* 화질 단추: 자동이면 작은 '자동' 표시가 붙어요 */
 #quality.auto::after,#quality-select.auto::after{content:'자동';margin-left:5px;font-size:10px;padding:1px 5px;border-radius:999px;background:rgba(255,255,255,.25);vertical-align:1px}
 .grade{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0;transition:opacity 1.2s,background 1.2s;mix-blend-mode:soft-light}
-body[data-time="morning"] .grade{opacity:.4;background:radial-gradient(120% 90% at 10% 0%,rgba(255,250,220,.9),rgba(170,210,255,.5) 60%,rgba(120,170,230,.4))}
-body[data-time="afternoon"] .grade{opacity:.38;background:radial-gradient(130% 100% at 95% 10%,rgba(255,200,110,.95),rgba(255,150,70,.55) 55%,rgba(150,90,140,.45))}
-body[data-time="cloudy"] .grade{opacity:.5;mix-blend-mode:multiply;background:linear-gradient(180deg,#8d97ad,#b9bfcc)}
-body[data-time="dusk"] .grade{opacity:.25;background:radial-gradient(120% 90% at 0% 40%,rgba(255,140,70,.9),rgba(90,60,140,.6))}
+body[data-time="morning"] .grade{opacity:.2;background:radial-gradient(120% 90% at 10% 0%,rgba(255,250,220,.9),rgba(170,210,255,.5) 60%,rgba(120,170,230,.4))}
+body[data-time="afternoon"] .grade{opacity:.19;background:radial-gradient(130% 100% at 95% 10%,rgba(255,200,110,.95),rgba(255,150,70,.55) 55%,rgba(150,90,140,.45))}
+body[data-time="cloudy"] .grade{opacity:.25;mix-blend-mode:multiply;background:linear-gradient(180deg,#8d97ad,#b9bfcc)}
+body[data-time="dusk"] .grade{opacity:.13;background:radial-gradient(120% 90% at 0% 40%,rgba(255,140,70,.9),rgba(90,60,140,.6))}
 
 /* ── 10차: 아이콘, 설정 화면, 재생 중 몰입 ── */
 .ui-i{width:20px;height:20px;display:inline-block;vertical-align:-4px;flex:none}

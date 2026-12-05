@@ -10,6 +10,7 @@ import * as audio from './audio.js';
 import { THEMES, THEME_ORDER, DEFAULT_THEME } from './themes.js';
 import { ICONS, UI, FACES_SVG } from './icons.js';
 import { createAmbient } from './ambient.js';
+import { paintTree, setPaint } from './paint.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -33,12 +34,30 @@ const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: params.has('shot') });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap; // 그림자 가장자리를 부드럽게
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.type = THREE.PCFShadowMap; // r183은 PCFSoftShadowMap을 없앴어요. 가장자리는 shadow.radius로 부드럽게 해요
+// 22차 A안: ACES는 밝은 노랑·초록·청록이 물 빠져 보여요. Neutral은 색조·채도를 그대로 살려요.
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.08;
 const scene = new THREE.Scene();
 
 // 하늘: 위는 맑은 하늘색, 지평선은 옅은 안개색인 세로 그라데이션 배경이에요.
+// 22차 A안: 실내용 반사 지도(RoomEnvironment) 대신 바깥 하늘·땅 색으로 반사 지도를 만들어요. 시간대가 바뀔 때만 새로 만들어요.
+const skyEnvCache = new Map();
+function skyEnv(top, hor, gnd, sunDir) {
+  const key = [top, hor, gnd].join() + sunDir.toArray().map(v => v.toFixed(2)).join();
+  if (skyEnvCache.has(key)) return skyEnvCache.get(key);
+  const es = new THREE.Scene(), geo = new THREE.SphereGeometry(10, 32, 16);
+  const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { top: { value: new THREE.Color(top) }, hor: { value: new THREE.Color(hor) }, gnd: { value: new THREE.Color(gnd) }, sd: { value: sunDir.clone().normalize() } },
+    vertexShader: 'varying vec3 vd; void main(){ vd = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform vec3 top, hor, gnd, sd; varying vec3 vd; void main(){ float y = vd.y; vec3 c = y > 0. ? mix(hor, top, pow(y, .6)) : mix(hor, gnd, pow(-y, .35)); c += vec3(1., .9, .75) * pow(max(dot(vd, sd), 0.), 64.) * 6.; gl_FragColor = vec4(c, 1.); }' });
+  es.add(new THREE.Mesh(geo, mat));
+  const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(es, .02).texture;
+  pm.dispose(); geo.dispose(); mat.dispose();
+  if (skyEnvCache.size > 8) { const [k, t] = skyEnvCache.entries().next().value; t.dispose(); skyEnvCache.delete(k); }
+  skyEnvCache.set(key, tex); return tex;
+}
+// 22차 A안 빛 배율: 그늘을 채우는 반구광을 줄이고 해를 키워서 그림자를 또렷하게 해요.
+const LIGHT_K = { hemi: .65, hemiCloudy: .9, sun: 1.15, env: .6, shadow: .82 };
 function skyTexture(top, mid, low) {
   const c = document.createElement('canvas'); c.width = 4; c.height = 256;
   const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
@@ -47,8 +66,8 @@ function skyTexture(top, mid, low) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const SKY = {
-  day: { tex: skyTexture('#8cc4e8', '#cfe6ea', '#eef0dc'), fog: '#dfe9de' },
-  dusk: { tex: skyTexture('#5d5a8f', '#e9967a', '#ffd49a'), fog: '#e8b994' },
+  day: { tex: skyTexture('#8cc4e8', '#cfe6ea', '#eef0dc'), fog: '#dfe9de', cols: ['#8cc4e8', '#cfe6ea', '#eef0dc'] },
+  dusk: { tex: skyTexture('#5d5a8f', '#e9967a', '#ffd49a'), fog: '#e8b994', cols: ['#5d5a8f', '#e9967a', '#ffd49a'] },
 };
 scene.background = SKY.day.tex;
 scene.fog = new THREE.Fog(SKY.day.fog, 34, 62);
@@ -61,7 +80,7 @@ const sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
 sun.position.set(-6, 8, 6); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 34 }); // 마당에 맞춰 좁혀서 그림자가 더 또렷해요
-sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; sun.shadow.radius = 3;
+sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; sun.shadow.radius = 3; sun.shadow.intensity = LIGHT_K.shadow;
 const fill = new THREE.DirectionalLight(0xc9dcff, .5); fill.position.set(6, 5, -4);
 // 뒤쪽 위에서 비추는 테두리 빛: 소품과 할매 윤곽을 살려 입체감을 더해요
 const rim = new THREE.DirectionalLight(0xfff0d0, .55); rim.position.set(3, 6, -9);
@@ -82,13 +101,14 @@ function applyQuality(level) {
   const prevShadow = renderer.shadowMap.enabled;
   renderer.setPixelRatio(Math.min(devicePixelRatio, level === 'high' ? 2 : level === 'mid' ? 1.25 : 1));
   renderer.shadowMap.enabled = level !== 'low';
-  renderer.shadowMap.type = level === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  sun.shadow.radius = level === 'high' ? 3 : 2; // 같은 PCF 방식이고, 높음은 가장자리를 조금 더 넓게 흐려요
   renderer.shadowMap.autoUpdate = level === 'high'; // 보통은 그림자를 두 장면에 한 번만 새로 그려요
   const size = level === 'high' ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   if (prevShadow !== renderer.shadowMap.enabled) scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
   decorGroup.visible = level !== 'low' && sceneKind !== 'market';
   ambient.setQuality(level);
+  setPaint(level !== 'low');
   renderer.setSize(innerWidth, innerHeight, false);
   syncQualityButton();
 }
@@ -620,7 +640,9 @@ function bakeStatic(group) {
 }
 // 움직이지 않는 장식을 합쳐서 그리기 횟수를 줄이는 굽기예요.
 // 그림(텍스처)이 없는 조각은 재질 색을 꼭짓점 색으로 옮겨서 재질 하나로 모아요. 그림이 있는 조각은 같은 재질끼리만 합쳐요.
-const BAKED_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 });
+// 22차 B안: 굽기에서도 재질마다 거칠기·금속성이 남게, 같은 값끼리만 한 재질로 모아요
+const bakedMats = new Map();
+function bakedMat(r, m) { const k = r.toFixed(2) + '|' + m.toFixed(2); if (!bakedMats.has(k)) bakedMats.set(k, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: m })); return bakedMats.get(k); }
 function bakeTextured(group) {
   group.updateMatrixWorld(true);
   const inv = group.matrixWorld.clone().invert(), buckets = new Map(), drop = [], col = new THREE.Color();
@@ -639,8 +661,8 @@ function bakeTextured(group) {
       for (let i = 0; i < n; i++) { col.copy(mat.color); if (src) col.multiply(new THREE.Color(src.getX(i), src.getY(i), src.getZ(i))); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
       g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     }
-    const key = (plain ? 'vc' : mat.uuid) + '|' + Object.keys(g.attributes).sort().join(',') + '|' + o.castShadow;
-    if (!buckets.has(key)) buckets.set(key, { m: plain ? BAKED_MAT : mat, cast: o.castShadow, list: [] });
+    const key = (plain ? 'vc' + mat.roughness.toFixed(2) + mat.metalness.toFixed(2) : mat.uuid) + '|' + Object.keys(g.attributes).sort().join(',') + '|' + o.castShadow;
+    if (!buckets.has(key)) buckets.set(key, { m: plain ? bakedMat(mat.roughness, mat.metalness) : mat, cast: o.castShadow, list: [] });
     buckets.get(key).list.push(g); drop.push(o);
   });
   for (const o of drop) o.parent.remove(o);
@@ -915,6 +937,9 @@ async function setScene(kind) {
   scenery.visible = !isMarket; stoneMesh.visible = !isMarket;
   if (isMarket) world.remove(stoneLabel); else world.add(stoneLabel); // 이름표는 편집 중에 다시 켜지므로 아예 떼어 내요
   decorGroup.visible = !isMarket && quality.level !== 'low';
+  // 22차 A안: 장터 건물은 마당보다 넓게 서 있어서 그림자 범위를 넓혀요
+  const ext = isMarket ? 12.5 : 9;
+  if (sun.shadow.camera.right !== ext) { Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext }); sun.shadow.camera.updateProjectionMatrix(); }
 }
 function updateMarket(dt) {
   if (!market.group.visible) return;
@@ -1106,6 +1131,7 @@ async function makeItem(pl, fixed, rig = false) {
   if (def.scale) inner.scale.setScalar(def.scale);
   if (pl.type === 'mompe') asset.idleEnabled = true; // 빨래는 바람에 살랑여요
   const it = { pl, fixed, group, inner, asset, def };
+  paintTree(group);
   // 뻥튀기 발판
   if (pl.type === 'popper') {
     const pedal = new THREE.Group(); pedal.position.set(-.3, 0, .82);
@@ -1244,6 +1270,7 @@ async function loadStage(id) {
   buildingVis.length = 0;
   for (const [i, bd] of (stage.buildings || []).entries()) { const v = await buildBuilding(bd, i); buildingVis.push(v); stageDeco.add(v.group); }
   setTime(stage.time || (stage.sunset ? 'dusk' : 'noon'));
+  paintTree(scene); // 22차 B안: 판에 새로 생긴 재질까지 질감 덧칠
   for (const f of stage.fixtures) {
     const it = await makeItem({ ...f, fixed: !f.rig }, !f.rig, !!f.rig);
     if (f.rig) { it.rig = true; it.home = { x: f.x, z: f.z, rot: f.rot }; }
@@ -1321,7 +1348,7 @@ function applyTheme(name) {
   const T = THEMES[theme], root = document.documentElement.style;
   for (const [k, v] of Object.entries(T.ui)) root.setProperty('--' + k, v);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', T.ui.page);
-  SKY.day = { tex: skyTexture(...T.scene.sky), fog: T.scene.fog };
+  SKY.day = { tex: skyTexture(...T.scene.sky), fog: T.scene.fog, cols: T.scene.sky };
   grass.material.color.set(T.scene.grass); dirt.material.color.set(T.scene.dirt);
   hillNear.color.set(T.scene.hills[0]); hillFar.color.set(T.scene.hills[1]);
   leafMats.forEach((m, i) => m.color.set(T.scene.leaves[i]));
@@ -1338,12 +1365,13 @@ let timeOfDay = 'noon';
 function setTime(time) {
   timeOfDay = time; sunsetOn = time === 'dusk';
   const on = sunsetOn, T = THEMES[theme].scene, P = TIMES[time];
-  const sky = on ? SKY.dusk : P ? (P.look ??= { tex: skyTexture(...P.sky), fog: P.fog }) : SKY.day;
+  const sky = on ? SKY.dusk : P ? (P.look ??= { tex: skyTexture(...P.sky), fog: P.fog, cols: P.sky }) : SKY.day;
   scene.background = sky.tex; scene.fog.color.set(sky.fog);
-  sun.color.set(on ? '#ff7a3a' : P ? P.sun[0] : T.sun[0]); sun.intensity = on ? 2.3 : P ? T.sun[1] * P.sun[1] : T.sun[1];
+  sun.color.set(on ? '#ff7a3a' : P ? P.sun[0] : T.sun[0]); sun.intensity = (on ? 2.3 : P ? T.sun[1] * P.sun[1] : T.sun[1]) * LIGHT_K.sun;
   renderer.toneMappingExposure = on ? .92 : P ? T.exposure * P.exp : T.exposure;
   sun.position.set(...(on ? [-10, 3.6, 2] : P ? P.pos : [-6, 8, 6]));
-  hemi.color.set(on ? '#c98a8a' : P ? P.hemi[0] : T.hemi[0]); hemi.groundColor.set(on ? '#4a3a5e' : P ? P.hemi[1] : T.hemi[1]); hemi.intensity = on ? .5 : P ? T.hemi[2] * P.hemi[2] : T.hemi[2];
+  hemi.color.set(on ? '#c98a8a' : P ? P.hemi[0] : T.hemi[0]); hemi.groundColor.set(on ? '#4a3a5e' : P ? P.hemi[1] : T.hemi[1]); hemi.intensity = (on ? .5 : P ? T.hemi[2] * P.hemi[2] : T.hemi[2]) * (time === 'cloudy' ? LIGHT_K.hemiCloudy : LIGHT_K.hemi); // 흐린 날은 하늘빛이 주인공이라 덜 줄여요(17차: 너무 어두웠어요)
+  scene.environment = skyEnv(sky.cols[0], sky.cols[1], '#' + hemi.groundColor.getHexString(), sun.position); scene.environmentIntensity = LIGHT_K.env;
   fill.color.set(on ? '#8f8cd8' : P ? P.fill : T.fill);
   lamps.userData.lights.forEach(l => { l.intensity = on ? 7 : 0; });
   lamps.userData.bulbMat.emissiveIntensity = on ? 2.5 : 0;
@@ -2856,9 +2884,6 @@ async function boot() {
     bar.style.width = '25%';
     await initPhysics();
     bar.style.width = '45%';
-    const { RoomEnvironment } = await A.loadRoomEnvironment();
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .45; pm.dispose();
     await Promise.all([buildHouse(), buildDecor()]);
     bar.style.width = '70%';
     await Promise.all(PROP_ORDER.map(t => A.loadPropModule(t)));
