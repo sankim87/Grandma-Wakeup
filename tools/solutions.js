@@ -140,4 +140,14 @@ export const SOLUTIONS = {
       { type: 'gomusin', x: -.3, z: 1.42, rot: 0 },
       { type: 'dosirak', x: -1.2, z: .6, rot: 4, throwPower: 1, throwAt: 4 }] },
   ],
+  14: [
+    { name: '손 1번: 선풍기·다라이로 유모차를 좌판 옆으로 밀고 → 도시락으로 깨우면 내달려 아치 선을 넘고 부스를 쳐서 수화기를 내림', props: [
+      { type: 'fan', x: -4.2, z: -.4, rot: 2, opt: 'on', power: 2 },
+      { type: 'darai', x: -3.4, z: -.4, rot: 0 },
+      { type: 'dosirak', x: -1, z: -1.9, rot: 0, throwPower: 1, throwAt: 3 }] },
+    { name: '손 2번: 8초 쿵더쿵에 맞춰 경운기로 유모차를 옆으로 밀고 → 고무신으로 깨워 내보냄', props: [
+      { type: 'tiller', x: -3.7, z: -.4, rot: 2 },
+      { type: 'dosirak', x: -3.7, z: -1.9, rot: 0, throwPower: 1, throwAt: 8 },
+      { type: 'gomusin', x: -1.4, z: -1.9, rot: 0, throwPower: 1, throwAt: 9.5 }] },
+  ],
 };
