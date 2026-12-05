@@ -509,7 +509,7 @@ export function createSim(stage, placements) {
   function tvOn(e) {
     if (e.on || S.result) return;
     e.on = true; activate(e);
-    if (e.channel === 'trot') { S.lullUntil = S.t + TUNE.lullTime; if (stage.goal !== 'melody') S.wacky.add('lullaby'); noise(e, 2, e.p.x, e.p.z); note('song'); }
+    if (e.channel === 'trot') { S.lullUntil = S.t + TUNE.lullTime; if (stage.goal !== 'melody' && stage.goal !== 'whisper') S.wacky.add('lullaby'); noise(e, 2, e.p.x, e.p.z); note('song'); }
     else { noise(e, TUNE.tvStatic, e.p.x, e.p.z); note('static'); }
     emit({ kind: 'tv', id: e.id, channel: e.channel });
   }
@@ -681,6 +681,16 @@ export function createSim(stage, placements) {
       }
       if (moved) S.chain.push('mill');
     });
+  }
+  // 13판 잠꼬대: 게이지 60~85를 3초 버티면 할매가 숫자 3개를 말해요. 넘거나 내려가면 처음부터 다시 세요.
+  function whisperStep(t) {
+    if (S.whispered != null) return;
+    if (S.gauge >= TUNE.whisperLow && S.gauge <= TUNE.whisperHigh) {
+      S.whisperFrom ??= t;
+      const k = Math.min(3, Math.floor((t - S.whisperFrom) / (TUNE.whisperHold / 3)));
+      if (k > (S.whisperShown || 0)) { S.whisperShown = k; emit({ kind: 'whisper', n: k, digit: (stage.code || [7, 3, 9])[k - 1] }); }
+      if (t - S.whisperFrom >= TUNE.whisperHold) { S.whispered = t; S.chain.push('whisper'); }
+    } else if (S.whisperFrom != null) { S.whisperFrom = null; if (S.whisperShown) emit({ kind: 'whisper-lost' }); S.whisperShown = 0; }
   }
   // 11판 유모차: 놀라면 보는 쪽으로 내달려요.
   function dash(e) {
@@ -973,6 +983,7 @@ export function createSim(stage, placements) {
     if (S.melodyDone != null) S.gauge = Math.max(0, S.gauge - 25 * DT); // 악보를 다 채우면 할매가 스르르
 
     // 판정
+    if (stage.goal === 'whisper' && !S.result) whisperStep(t);
     if (S.gauge >= 99.95 && !S.awake) {
       S.awake = true; emit({ kind: 'wake' });
       if (stage.goal === 'wake') finish(S.popped, S.popped ? 'woke' : 'woke-without-pop');
@@ -1054,6 +1065,10 @@ export function createSim(stage, placements) {
         else S.onPallet = null;
         break;
       }
+      case 'whisper': // 13판: 숫자를 다 들은 뒤 15초 안에 게이지가 30 아래로 내려가면 성공
+        if (S.whispered != null && S.gauge < TUNE.whisperCalm) finish(true, 'goal');
+        else if (S.whispered != null && t > S.whispered + TUNE.whisperWindow) finish(false, 'restless');
+        break;
       case 'phone': // 12판: 벨이 울리기 전에 수화기를 내리고 1초 지나면 성공
         if (S.offHookAt != null && t >= S.offHookAt + 1) finish(true, 'goal');
         break;

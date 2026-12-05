@@ -130,4 +130,14 @@ export const SOLUTIONS = {
     { name: '1냥: 도시락을 세게 던져 사과 상자를 넘겨 부스를 맞힘', props: [
       { type: 'dosirak', x: -.3, z: -1.4, rot: 6, throwPower: 3, throwAt: 0 }] },
   ],
+  13: [
+    { name: '손 2번: 도시락을 뻥튀기 발판에 던져 "뻥!"(게이지 64) → 숫자 3개 → 5초에 고무신으로 TV 트로트', props: [
+      { type: 'popper', x: .5, z: 1.6, rot: 0 },
+      { type: 'dosirak', x: .2, z: 3.92, rot: 4, throwPower: 1, throwAt: 0 },
+      { type: 'gomusin', x: -1.2, z: .6, rot: 4, throwPower: 1, throwAt: 5 }] },
+    { name: '손 1번: 발판 위 고무신으로 0초에 "뻥!" → 숫자 3개 → 4초에 도시락으로 TV 트로트', props: [
+      { type: 'popper', x: 0, z: .6, rot: 0 },
+      { type: 'gomusin', x: -.3, z: 1.42, rot: 0 },
+      { type: 'dosirak', x: -1.2, z: .6, rot: 4, throwPower: 1, throwAt: 4 }] },
+  ],
 };
