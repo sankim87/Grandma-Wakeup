@@ -9,7 +9,7 @@ import { SLEEP_TALKS, WAKE_SCENES, STAGE_TALK_GOALS, drawScene, lineFor } from '
 import * as A from './assets.js';
 import * as audio from './audio.js';
 import { THEMES, THEME_ORDER, DEFAULT_THEME } from './themes.js';
-import { ICONS, UI, FACES_SVG } from './icons.js';
+import { ICONS, UI, FACES_SVG, stageArt } from './icons.js';
 import { createAmbient } from './ambient.js';
 import * as SC from './scenery.js';
 import { paintTree, setPaint } from './paint.js';
@@ -2566,7 +2566,7 @@ function showSelect() {
     b.className = `stage-btn st-${s.id}${locked ? ' locked' : ''}${fresh ? ' fresh' : ''}${got.length === 3 ? ' perfect' : ''}`;
     b.style.setProperty('--i', shown.indexOf(s));
     b.disabled = locked;
-    b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon">${locked ? ICONS.lock : ICONS[s.goal] || ICONS.basket}</i>${s.sunset ? '<i class="st-sun"></i>' : ''}${s.rainAt ? '<i class="st-rain"></i>' : ''}</span>`
+    b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon">${stageArt(locked ? 'lock' : s.goal)}</i>${s.sunset ? '<i class="st-sun"></i>' : ''}${s.rainAt ? '<i class="st-rain"></i>' : ''}</span>`
       + `<span class="st-num">${s.id}</span>${fresh ? (s.id === 1 && !Object.keys(save.stars).length ? '<span class="st-new first">여기부터!</span>' : '<span class="st-new">도전!</span>') : ''}${(save.wacky[s.id] || []).length ? `<span class="st-wacky" title="${save.wacky[s.id].map(k => WACKY[k]).join(', ')}">기상천외</span>` : ''}`
       + `<span class="st-body"><b>${s.name}</b><em class="st-goal">${locked ? '앞 판을 깨면 열려요' : g.goal}</em><small>${locked ? '' : s.brief}</small></span>`
       + `<span class="s">${[1, 2, 3].map(n => `<i class="${got.includes(n) ? 'on' : ''}">★</i>`).join('')}</span>`;
@@ -2577,7 +2577,7 @@ function showSelect() {
   for (const s of soon) { // 만드는 중인 판
     const b = document.createElement('button');
     b.className = `stage-btn st-${s.id} locked soon`; b.disabled = true; b.style.setProperty('--i', shown.length + soon.indexOf(s));
-    b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon dim">${ICONS[s.goal] || ICONS.soon}</i><i class="st-soon">${ICONS.soon}</i></span><span class="st-num">${s.id}</span>`
+    b.innerHTML = `<span class="st-art" aria-hidden="true"><i class="st-icon dim">${stageArt(s.goal)}</i><i class="st-soon">${stageArt('soon')}</i></span><span class="st-num">${s.id}</span>`
       + `<span class="st-body"><b>${s.name}</b><em class="st-goal">만드는 중이에요</em><small></small></span><span class="s"><i>★</i><i>★</i><i>★</i></span>`;
     list.appendChild(b);
   }
