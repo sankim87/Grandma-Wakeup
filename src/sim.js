@@ -42,6 +42,16 @@ function segRect(x1, z1, x2, z2, minX, maxX, minZ, maxZ) {
 
 export const FREE = { darai: true, dosirak: true, bowl: true, cooker: false }; // 밥솥은 김을 뿜어도 서 있어야 해서 회전을 잠가요
 const WIND_AREA = { pants: TUNE.pantsArea, darai: 1, gomusin: .1, gam: .12 };
+// 판 바람(stage.wind)을 받는 넓이. 선풍기와 달리 가벼운 물건이 날아가는 길도 휘게 해요.
+export const GUST_AREA = { pants: TUNE.pantsArea, darai: 1, gomusin: .12, gam: .12, dosirak: .1, bowl: .1, kimchi: .08, ring: .02 };
+// 판 바람의 지금 세기(m/s)와 방향. 돌풍은 결정론을 위해 삼각파로 오르내려요.
+export function windAt(stage, t) {
+  const W = stage.wind;
+  if (!W || !W.speed) return null;
+  const ph = (t % TUNE.gustPeriod) / TUNE.gustPeriod, tri = ph < .5 ? ph * 4 - 1 : 3 - ph * 4; // -1 ~ 1
+  const [dx, dz] = DIRS[W.dir | 0];
+  return { dx, dz, speed: W.speed * (1 + (W.gust === false ? 0 : TUNE.gustAmp * tri)) };
+}
 const len2 = (x, z) => Math.sqrt(x * x + z * z);
 
 export function createSim(stage, placements) {
@@ -287,9 +297,19 @@ export function createSim(stage, placements) {
         collider(RAPIER.ColliderDesc.cuboid(.16, .07, .1).setMass(.8), e.body, e);
         break;
       }
-      case 'gam': { // 감: 작은 공처럼 굴러요
+      case 'gam': { // 감: 작은 공처럼 굴러요. hang이면 감나무에 매달려 있다가 맞으면 떨어져요(15·16판 홍시)
         e.body = dynamic(e, p.x, .07 + (p.y || 0), p.z, p.rot, .15, true);
         collider(RAPIER.ColliderDesc.ball(.07).setMass(.15), e.body, e);
+        if (p.hang) { e.hanging = true; e.body.setBodyType(RAPIER.RigidBodyType.Fixed, true); e.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true); }
+        break;
+      }
+      case 'lever': { // 널뛰기 널: 길이 1.5 m 널판(윗면 0.33 m)과 받침. 널판은 얹는 쪽·떨굼 쪽 두 칸으로 나눠 부딪힘을 가려요
+        const b = fixed(e, p.x, 0, p.z, p.rot);
+        e.pivot = TUNE.leverPivot[p.opt] ?? 0;
+        const hz = .375;
+        collider(RAPIER.ColliderDesc.cuboid(.17, .025, hz).setTranslation(0, e.def.top - .025, hz), b, { ...e, plank: 'load', parent: e });
+        collider(RAPIER.ColliderDesc.cuboid(.17, .025, hz).setTranslation(0, e.def.top - .025, -hz), b, { ...e, plank: 'drop', parent: e });
+        collider(RAPIER.ColliderDesc.cuboid(.2, .14, .1).setTranslation(0, .14, e.pivot), b, e);
         break;
       }
       case 'walker': { // 할머니 유모차: 바닥 프레임 + 위쪽 장바구니(벽 4장). 바구니 안은 비어 있어요
@@ -311,6 +331,13 @@ export function createSim(stage, placements) {
         collider(RAPIER.ColliderDesc.cuboid(.2, .2, .17).setTranslation(0, .2, 0).setMass(3), e.body, e);
         break;
       }
+    }
+    // 손으로 위에서 떨어뜨리기(던지기 단계 4): 재생 전에는 놓인 자리 위 dropHeight에 들고 있어요
+    if (e.throwPower === 4 && e.body) {
+      const c = e.body.translation();
+      e.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+      e.body.setTranslation({ x: c.x, y: c.y + TUNE.dropHeight, z: c.z }, true);
+      e.held = true;
     }
     ents.push(e);
   });
@@ -725,6 +752,45 @@ export function createSim(stage, placements) {
     const S0 = stage.shoe; if (S0 && len2(c.x - S0.x, c.z - S0.z) < S0.r && c.y < .25) return 'shoe';
     return null;
   }
+  // 널뛰기 널: 뒤쪽(떨굼 쪽)에 위에서 물건이 떨어지면 앞쪽(얹는 쪽) 물건을 보는 쪽 위로 날려요.
+  // 지렛대 충돌: 얹은 물건의 떨굼 자리 기준 겉보기 질량은 m2·r², r = (얹는 팔 길이)/(떨굼 팔 길이).
+  // 그래서 날아가는 속도 v2 = (1+e)·m1·v1·r / (m1 + m2·r²) 예요. 받침을 옮기면 r이 바뀌어요.
+  function leverLocal(lv, c) { const [s0, c0] = DIRS[lv.p.rot], rx = c.x - lv.p.x, rz = c.z - lv.p.z; return { lx: rx * c0 - rz * s0, lz: rx * s0 + rz * c0 }; }
+  function leverLaunch(lv, o, speed) {
+    if (lv.cooldown > 0 || S.result || !o.body || o.kind !== 'prop') return;
+    const v0 = prevVel.get(o) || o.body.linvel();
+    if (v0.y > -1 || speed < TUNE.leverMin) return; // 위에서 떨어져야 해요(옆에서 밀면 안 움직여요)
+    const oc = leverLocal(lv, o.body.translation());
+    const Ld = Math.max(.15, lv.pivot - Math.max(-.75, oc.lz));
+    const m1 = o.body.mass(), v1 = Math.min(speed, 9);
+    const [dx, dz] = DIRS[lv.p.rot];
+    lv.cooldown = 1; activate(lv);
+    const launched = [];
+    for (const m of ents) {
+      if (m === o || !m.body || m.broken || m.kind !== 'prop' || m.held || (m.body.isFixed && m.body.isFixed())) continue;
+      const c = m.body.translation(), l = leverLocal(lv, c);
+      if (l.lz < lv.pivot + .1 || l.lz > .85 || Math.abs(l.lx) > .25 || c.y < lv.def.top - .05 || c.y > lv.def.top + .35) continue;
+      const r = (l.lz - lv.pivot) / Ld, m2 = m.body.mass();
+      const v2 = Math.min(TUNE.leverMax, (1 + TUNE.leverBounce) * m1 * v1 * r / (m1 + m2 * r * r));
+      m.body.setTranslation({ x: c.x, y: c.y + .04, z: c.z }, true);
+      m.body.setLinvel({ x: dx * v2 * TUNE.leverFwd, y: v2 * TUNE.leverUp, z: dz * v2 * TUNE.leverFwd }, true);
+      m.airborne = true; m.launched = true; activate(m);
+      launched.push({ id: m.id, v: +v2.toFixed(2) });
+    }
+    o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); // 떨어진 물건은 널 끝에 털썩 멈춰요
+    noise(lv, TUNE.leverNoise, lv.p.x, lv.p.z);
+    emit({ kind: 'lever', id: lv.id, by: o.id, launched, ratio: +((.6 - lv.pivot) / Ld).toFixed(2) });
+  }
+  // 매달린 홍시: 맞으면 꼭지가 떨어져서 아래로 떨어져요.
+  function unhang(g, by) {
+    if (!g.hanging) return;
+    g.hanging = false; g.dropped = true;
+    g.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    const v = by?.body ? (prevVel.get(by) || by.body.linvel()) : { x: 0, z: 0 };
+    g.body.setLinvel({ x: v.x * .25, y: 0, z: v.z * .25 }, true);
+    activate(g); S.gamHit = S.t;
+    emit({ kind: 'gam-drop', id: g.id, by: by?.id });
+  }
   function finish(ok, reason) {
     if (S.result) return;
     S.result = { ok, reason, t: S.t };
@@ -734,6 +800,13 @@ export function createSim(stage, placements) {
   function impact(a, b, speed) {
     for (const [e, o] of [[a, b], [b, a]]) {
       if (!e || e.kind === 'ground' || e.kind === 'wall') continue;
+      if (e.plank) { if (e.plank === 'drop' && o && o.body) leverLaunch(e.parent, o, speed); continue; } // 널뛰기 널
+      if (e.type === 'gam' && e.hanging) { if (o && o.body && speed >= TUNE.hitMin) unhang(e, o); continue; }
+      if (e.type === 'gam' && e.dropped && !e.splat && o && ['ground', 'basket', 'bench', 'stone'].includes(o.kind)) { // 잘 익은 홍시는 떨어진 자리에 철퍼덕 붙어요
+        e.splat = true; e.body.setLinvel({ x: 0, y: 0, z: 0 }, true); e.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+        const c = e.body.translation(); noise(e, 2, c.x, c.z); emit({ kind: 'splat', id: e.id, x: c.x, z: c.z, into: o.kind });
+      }
+      if (o && o.type === 'gam' && o.hanging) continue;
       if (e.lever && o && o.body && o.kind === 'prop') { // 쌀통 레버
         if (speed >= TUNE.impactMin * .5 && !e.parent.opened) { const c = center(e.parent); noise(e.parent, e.def.noise, c.x, c.z); emit({ kind: 'rice', id: e.parent.id }); openBox(e.parent); }
         continue;
@@ -820,6 +893,14 @@ export function createSim(stage, placements) {
     for (const e of ents) {
       if (!e.throwPower || e.thrown || e.broken || t + 1e-9 < e.throwAt) continue;
       e.thrown = true; e.airborne = true;
+      if (e.held) { // 손을 놓아요
+        e.held = false;
+        e.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+        e.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        activate(e);
+        emit({ kind: 'drop', id: e.id });
+        continue;
+      }
       const [dx, dz] = DIRS[e.p.rot], h = TUNE.throwSpeed[e.throwPower];
       e.body.setLinvel({ x: dx * h, y: TUNE.throwUp, z: dz * h }, true);
       activate(e);
@@ -853,6 +934,18 @@ export function createSim(stage, placements) {
         m.body.applyImpulse({ x: dx * F * DT, y: F * lift * DT, z: dz * F * DT }, true);
         if (m.type === 'darai' && m.body.linvel && len2(m.body.linvel().x, m.body.linvel().z) > .5) activate(m);
       }
+    }
+    // 판 바람: 풍향·풍속(돌풍 포함)에 따라 가벼운 물건과 날아가는 물건을 밀어요
+    const W = windAt(stage, t);
+    if (W) {
+      S.wind = W;
+      for (const m of all) {
+        const area = GUST_AREA[m.type];
+        if (!area || (m.body.isFixed && m.body.isFixed())) continue;
+        const F = TUNE.gustK * W.speed * area;
+        m.body.applyImpulse({ x: W.dx * F * DT, y: 0, z: W.dz * F * DT }, true);
+      }
+      if (S.ring) { const F = TUNE.gustK * W.speed * GUST_AREA.ring; S.ring.body.applyImpulse({ x: W.dx * F * DT, y: 0, z: W.dz * F * DT }, true); }
     }
     // 보온밥솥 김
     for (const e of ents) {
@@ -1076,6 +1169,14 @@ export function createSim(stage, placements) {
         if (S.whispered != null && S.gauge < TUNE.whisperCalm) finish(true, 'goal');
         else if (S.whispered != null && t > S.whispered + TUNE.whisperWindow) finish(false, 'restless');
         break;
+      case 'gam': { // 15·16판: 홍시가 소쿠리 안에 0.5초 멈춰 있으면 성공
+        const g = ents.find(e => e.tag === 'goal' && e.type === 'gam'), b = stage.basket;
+        if (g.hanging) break;
+        const c = g.body.translation(), v = g.body.linvel();
+        if (len2(c.x - b.x, c.z - b.z) < b.r && c.y < .35 && Math.hypot(v.x, v.y, v.z) < .25) { S.inBasket ??= t; if (t >= S.inBasket + .5) finish(true, 'goal'); }
+        else S.inBasket = null;
+        break;
+      }
       case 'phone': // 12판: 벨이 울리기 전에 수화기를 내리고 1초 지나면 성공
         if (S.offHookAt != null && t >= S.offHookAt + 1) finish(true, 'goal');
         break;

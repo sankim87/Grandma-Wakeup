@@ -2,7 +2,8 @@
 // 규칙과 물리는 sim.js, 소리는 audio.js, 스테이지 데이터는 stages.js에 있어요.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { initPhysics, createSim, DT, toWorld, starsFor, obstacleRect } from './sim.js';
+import { initPhysics, createSim, DT, toWorld, starsFor, obstacleRect, windAt } from './sim.js';
+import { createPlayer, otsAim, BOY_HEIGHT } from './player.js';
 import { PROPS, PROP_ORDER, DIRS, yawOf, TUNE, BUILDINGS, PRICES } from './defs.js';
 import { STAGES, CHAPTERS, COMING, YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE, LINES, CLUES } from './stages.js';
 import { SLEEP_TALKS, WAKE_SCENES, STAGE_TALK_GOALS, drawScene, lineFor } from './cutscenes.js';
@@ -243,6 +244,39 @@ function aimFaceCam(dist = 1, aspect = 4 / 3, t = 0, lift = .2) {
   faceCam.lookAt(fcLook);
   faceCam.aspect = aspect; faceCam.updateProjectionMatrix();
 }
+// ── 플레이어(소년)와 어깨너머 컷씬 ──
+// 소년이 나오는 컷씬은 언제나 소년 등 뒤에서 비스듬히 할매(또는 마당)를 봐요. 카메라 계산은 player.js otsAim.
+let player = null;
+const otsCam = new THREE.PerspectiveCamera(40, 16 / 9, .05, 80);
+const ots = { target: new THREE.Vector3(), t0: 0, follow: null };
+// 할매를 비스듬히 바라볼 빈자리: 할매 머리에서 앞·왼쪽으로 2.2~3.2 m, 소품·장애물과 안 겹치는 첫 자리
+function placeBoyOts() {
+  if (!player) return;
+  const H = HALMAE_HEAD, blocks = staticBlocks();
+  const free = (x, z) => {
+    if (x < YARD.minX + .4 || x > YARD.maxX - .4 || z < YARD.minZ + .6 || z > YARD.maxZ - .3) return false;
+    for (const [bx, bz, hx, hz] of blocks) if (Math.abs(x - bx) < hx + .3 && Math.abs(z - bz) < hz + .3) return false;
+    for (const it of items) for (const [ox, oz, r] of footprintCircles(it.pl)) if (Math.hypot(x - ox, z - oz) < r + .35) return false;
+    // 카메라(소년 뒤 1.2 m)도 마당 안이어야 해요
+    const d = Math.hypot(x - H.x, z - H.z), bx = x + (x - H.x) / d * 1.2, bz = z + (z - H.z) / d * 1.2;
+    return bz < YARD.maxZ + .3 && bx > YARD.minX - .2;
+  };
+  for (const dist of [2.6, 2.3, 3.0, 2.0, 3.4]) for (const deg of [125, 140, 110, 155, 95, 170]) {
+    const a = deg * Math.PI / 180, x = H.x + Math.cos(a) * dist, z = H.z + Math.sin(a) * dist;
+    if (free(x, z)) { player.placeAt(x, z, 0); player.faceTo(H.x, H.z); return; }
+  }
+  player.placeAt(H.x - 1.6, H.z + 2, 0); player.faceTo(H.x, H.z);
+}
+function otsOn(follow = null) {
+  if (!player) return;
+  if (!follow) placeBoyOts();
+  player.show(true, false);
+  ots.follow = follow; ots.t0 = performance.now();
+  ots.target.set(HALMAE_HEAD.x + .35, HALMAE_HEAD.y - .05, HALMAE_HEAD.z);
+  cut.shot = 'ots';
+  const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+}
+function otsOff() { if (cut.shot === 'ots') cut.shot = 'yard'; ots.follow = null; if (player && mode !== 'play') player.show(false, false); }
 // 재생 중 오른쪽 아래 작은 얼굴 캠: 화면을 다 그린 뒤 같은 캔버스의 작은 칸에 한 번 더 그려요.
 const pip = { el: null, on: false, mood: '' };
 function placeFaceCam() {
@@ -282,10 +316,10 @@ function renderPip(t) {
 const cut = { on: false, token: 0, shot: 'yard', faceT0: 0, faceFrom: 1.6, faceTo: 1.05, skipped: false, wakers: [], seen: new Set() };
 function cutWait(ms) { return cut.skipped ? Promise.resolve() : new Promise(r => { const id = setTimeout(r, ms * (window.__cutScale || 1)); cut.wakers.push(() => { clearTimeout(id); r(); }); }); }
 function skipCut() { if (!cut.on || cut.skipped) return; cut.skipped = true; cut.wakers.splice(0).forEach(f => f()); }
-function cutBars(on, line = '', angry = false) {
+function cutBars(on, line = '', angry = false, who = '할매') {
   const el = $('cut');
   el.classList.toggle('on', on); el.classList.toggle('angry', angry);
-  $('cut-line').innerHTML = line ? `<b>할매</b>${line.replace(/\n/g, ' ')}` : '';
+  $('cut-line').innerHTML = line ? `<b>${who}</b>${line.replace(/\n/g, ' ')}` : '';
   el.classList.toggle('talk', !!line);
 }
 function faceShot(from, to) { cut.shot = 'face'; cut.faceT0 = performance.now(); cut.faceFrom = from; cut.faceTo = to; const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
@@ -309,6 +343,7 @@ function missionOf(st) {
     case 'phone': { const ph = items.find(i => i.pl.type === 'phone'); return [{ p: at(ph).setY(1.6), t: `${st.ringAt}초 벨이 울리기 전에` }, { p: at(ph).setY(1.1), t: `${st.budget}냥 안에서 수화기를 내려요` }]; }
     case 'sort': { const k = at(items.find(i => i.pl.tag === 'kimchi')), g = at(items.find(i => i.pl.tag === 'gam')), s = at(items.find(i => i.pl.tag === 'shoe')); return [{ p: k.clone().lerp(g, .5), t: '김치·감·고무신을', also: [k, g, s] }, { p: P(st.shoe.x, .3, st.shoe.z), t: '다라이·유모차·신발 자리로' }]; }
     case 'mask': return [{ p: at(goalItem('sack')), t: '쌀자루를' }, { p: P(st.pallet.x, .3, st.pallet.z), t: '쿵더쿵 소리에 숨겨 파렛트로' }];
+    case 'gam': { const g = items.find(i => i.pl.type === 'gam' && i.pl.tag === 'goal'); const gp = g ? P(g.pl.x, (g.pl.y || 0) + .1, g.pl.z) : P(0, 1, 0); return [{ p: gp, t: '널로 물건을 날려 홍시를 맞혀' }, { p: P(st.basket.x, .3, st.basket.z), t: st.wind ? '바람을 읽고 소쿠리에 떨어뜨려요' : '소쿠리에 떨어뜨려요' }]; }
     case 'defuse': { const pump = buildingVis[0]; const h = pump ? P(pump.handleAt.x, 1.1, pump.handleAt.z) : P(0, 1, 0); return [{ p: h, t: '펌프 손잡이를 눌러' }, { p: at(goalItem('stove')), t: `${st.boilAt}초 전에 화덕 불을 꺼요` }]; }
   }
   return [];
@@ -340,7 +375,7 @@ function tickMission(dt, now) {
 }
 function showGoalText(step, html) { const el = $('cut-goal'); el.innerHTML = `<small>이번 목표</small><span class="g-step">${step}</span><b>${html}</b>`; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
 async function playStageIntro() {
-  if (cut.on) { cut.on = false; cut.shot = 'yard'; cutBars(false); document.body.classList.remove('cutting'); }
+  if (cut.on) { cut.on = false; cut.shot = 'yard'; otsOff(); cutBars(false); document.body.classList.remove('cutting'); }
   clearMission();
   const tk = ++cut.token, short = cut.seen.has(stage.id);
   cut.seen.add(stage.id);
@@ -349,7 +384,13 @@ async function playStageIntro() {
   cut.on = true; cut.skipped = false; cut.wakers = [];
   document.body.classList.add('cutting'); $('cut').classList.remove('hidden');
   cutBars(true); audio.sfx('cutin'); focusHalmae(2.2);
-  await cutWait(900); if (!alive()) return finishCut(tk);
+  if (player) { // 소년 등 뒤에서 비스듬히 잠든 할매를 봐요(어깨너머)
+    otsOn(); player.pose('sneak', true);
+    await cutWait(500); if (!alive()) return finishCut(tk);
+    cutBars(true, LINES.boyIntro[(stage.id - 1) % LINES.boyIntro.length], false, '나');
+    await cutWait(1500); if (!alive()) return finishCut(tk);
+    otsOff(); cutBars(true);
+  } else { await cutWait(900); if (!alive()) return finishCut(tk); }
   faceShot(1.7, 1.05); halmae.expr('stir', .25); audio.sfx('stir');
   await cutWait(350); if (!alive()) return finishCut(tk);
   // 잠꼬대: 판 이야기와 이어지는 판은 정해진 한 줄, 나머지는 잠꼬대 목록에서 돌려 가며 골라요.
@@ -416,7 +457,7 @@ function tickWakeMoves(dt) {
   wakeDir.t += dt;
   // 다 일어선 뒤(1.0~1.7초)에는 몸을 화면 쪽으로 돌려서 호통·몸짓이 정면으로 보이게 해요.
   if (wakeDir.t > 1.0 && wakeDir.t < 1.9) {
-    const r = halmae.root, d = camera.position.clone().sub(r.position);
+    const r = halmae.root, d = (player?.visible ? player.root.position : camera.position).clone().sub(r.position);
     if (wakeDir.yaw0 == null) { wakeDir.yaw0 = r.rotation.y; let to = Math.atan2(d.x, d.z) - wakeDir.yaw0; to = Math.atan2(Math.sin(to), Math.cos(to)); wakeDir.yawTo = wakeDir.yaw0 + to * .85; }
     const k = Math.min(1, (wakeDir.t - 1.0) / .7), e = k * k * (3 - 2 * k);
     r.rotation.y = wakeDir.yaw0 + (wakeDir.yawTo - wakeDir.yaw0) * e;
@@ -436,7 +477,7 @@ function finishCut(tk) {
   if (tk !== cut.token) return;
   clearMission();
   const skipped = cut.skipped;
-  cut.on = false; cut.shot = 'yard'; cut.wakers = [];
+  cut.on = false; cut.shot = 'yard'; cut.wakers = []; otsOff();
   cutBars(false);
   document.body.classList.remove('cutting');
   setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400);
@@ -455,7 +496,7 @@ function showGoalMarks() {
   clearGoalMarks(); if (!stage) return;
   const ms = missionOf(stage);
   if (ms[0]) { goalMark(ms[0].p, '#ffd23f'); for (const q of ms[0].also || []) goalMark(q, '#ffd23f'); }
-  if (ms[1] && ['basket', 'stone', 'eave', 'sabotage'].includes(stage.goal)) goalMark(ms[1].p, '#34d399'); // 할매 머리 같은 목표는 고리를 안 그려요
+  if (ms[1] && ['basket', 'stone', 'eave', 'sabotage', 'gam'].includes(stage.goal)) goalMark(ms[1].p, '#34d399'); // 할매 머리 같은 목표는 고리를 안 그려요
 }
 function replayGoal() { if (mode !== 'edit' || cut.on) return; cut.seen.delete(stage.id); playStageIntro(); }
 function resize() {
@@ -968,6 +1009,7 @@ function showBubble(text, angry = false) {
 const headV = new THREE.Vector3();
 function placeBubble() {
   const el = bubble.el; if (!el || !bubble.text || !halmae) return;
+  el.style.visibility = cut.on && cut.shot === 'ots' ? 'hidden' : ''; // 어깨너머 컷씬에서는 아래 대사 띠로 보여 줘요
   halmae.bones.head.getWorldPosition(headV); headV.y += .35;
   headV.project(camera);
   const x = (headV.x + 1) / 2 * innerWidth, y = (1 - headV.y) / 2 * innerHeight;
@@ -1055,19 +1097,68 @@ function overlayFor(type, pl) {
       break;
     }
     case 'tiller': { const len = TUNE.tillerSpeed * TUNE.tillerTime; const m = new THREE.Mesh(new THREE.PlaneGeometry(.14, len), new THREE.MeshBasicMaterial({ color: '#c2410c', transparent: true, opacity: .45, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.set(0, .03, .8 + len / 2); g.add(m); const tip = new THREE.Mesh(new THREE.ConeGeometry(.16, .3, 3), m.material); tip.rotation.x = Math.PI / 2; tip.position.set(0, .03, .8 + len + .1); g.add(tip); break; } // 시동이 걸리면 밀고 가는 거리
+    case 'lever': { // 얹는 자리(앞 끝)에서 날아가는 쪽, 떨굼 자리(뒤 끝) 표시
+      const a = add(new THREE.PlaneGeometry(.1, .9), '#c2410c', .5); a.position.set(0, .02, 1.25);
+      const tip = add(new THREE.CircleGeometry(.16, 3), '#c2410c', .6); tip.rotation.z = Math.PI / 2; tip.position.set(0, .02, 1.75);
+      const l = label('날아가는 쪽', '#c2410c'); l.scale.multiplyScalar(.7); l.position.set(0, .5, 1.45); g.add(l);
+      const d = label('떨굼 자리', '#9f1239'); d.scale.multiplyScalar(.62); d.position.set(0, .7, -.6); g.add(d);
+      const o = label({ mid: '받침 가운데', long: '받침 떨굼 쪽', short: '받침 얹는 쪽' }[pl?.opt || 'mid'], '#6b4f1d'); o.scale.multiplyScalar(.55); o.position.set(0, .62, TUNE.leverPivot[pl?.opt] ?? 0); g.add(o);
+      break;
+    }
     case 'cooker': { const c = new THREE.Mesh(new THREE.CylinderGeometry(TUNE.steamRadius, TUNE.steamRadius, TUNE.steamTop, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: .18, depthWrite: false, side: THREE.DoubleSide })); c.position.y = TUNE.steamTop / 2 + .35; g.add(c); break; }
   }
   return g;
 }
 
 // 11판 감: 주황 공에 꼭지 4장
-function makeGamAsset() {
+function makeGamAsset(hang = false) {
   const root = new THREE.Group();
-  const fruit = new THREE.Mesh(new THREE.SphereGeometry(.07, 16, 12), new THREE.MeshStandardMaterial({ color: '#f07a1a', roughness: .45 }));
+  const fruit = new THREE.Mesh(new THREE.SphereGeometry(.07, 16, 12), new THREE.MeshStandardMaterial({ color: hang ? '#e8551a' : '#f07a1a', roughness: .45 }));
   fruit.scale.y = .82; fruit.castShadow = true; root.add(fruit);
   const calyx = new THREE.Mesh(new THREE.CylinderGeometry(.035, .045, .012, 4), new THREE.MeshStandardMaterial({ color: '#4d6b2a', roughness: .8 }));
   calyx.position.y = .058; root.add(calyx);
-  return { root, parts: { fruit }, update() {}, playGag() {}, dispose() { root.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } };
+  let stem = null;
+  if (hang) { // 15·16판 홍시: 감나무 가지에 매달린 꼭지와 잎. 떨어지면 꼭지는 가지에 남아요(숨김)
+    stem = new THREE.Group(); root.add(stem);
+    const bark = new THREE.MeshStandardMaterial({ color: '#5b4128', roughness: .9 }), leaf = new THREE.MeshStandardMaterial({ color: '#4f7a2c', roughness: .7 });
+    const twig = new THREE.Mesh(new THREE.CylinderGeometry(.008, .012, .34, 6), bark); twig.position.y = .23; stem.add(twig);
+    const branch = new THREE.Mesh(new THREE.CylinderGeometry(.022, .03, .9, 7), bark); branch.rotation.z = Math.PI / 2 - .25; branch.position.set(-.38, .44, 0); stem.add(branch);
+    for (const [x, y, z, r] of [[-.06, .38, .05, .6], [.07, .42, -.04, -.5], [-.3, .5, .06, .9], [-.55, .56, -.05, -.8], [-.15, .47, -.08, .2]]) {
+      const l = new THREE.Mesh(new THREE.SphereGeometry(.07, 8, 6), leaf); l.scale.set(1.1, .25, .55); l.position.set(x, y, z); l.rotation.set(.3, r, .4); stem.add(l);
+    }
+  }
+  return { root, parts: { fruit, stem }, update() {}, playGag() {}, dispose() { root.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } };
+}
+// 4장 널뛰기 널: 볏짚 받침 위 나무 널판. 받침 위치(opt)를 바꾸면 받침과 널이 같이 옮겨요.
+// 그림의 기울기는 연출이에요(판정은 sim.js의 평평한 널판).
+function makeLeverAsset(pl) {
+  const root = new THREE.Group();
+  const top = PROPS.lever.top;
+  const wood = new THREE.MeshStandardMaterial({ color: '#c08e55', roughness: .85 });
+  const grain = new THREE.MeshStandardMaterial({ color: '#94673a', roughness: .9 });
+  const straw = new THREE.MeshStandardMaterial({ color: '#d8b55c', roughness: 1 });
+  const rope = new THREE.MeshStandardMaterial({ color: '#7a5726', roughness: 1 });
+  const fulcrum = new THREE.Group(); root.add(fulcrum);
+  const bundle = new THREE.Mesh(new THREE.CylinderGeometry(.15, .15, .46, 16), straw); bundle.rotation.z = Math.PI / 2; bundle.position.y = .15; fulcrum.add(bundle);
+  for (const x of [-.14, .14]) { const b = new THREE.Mesh(new THREE.TorusGeometry(.152, .014, 6, 18), rope); b.rotation.y = Math.PI / 2; b.position.set(x, .15, 0); fulcrum.add(b); }
+  for (const x of [-.23, .23]) { const e = new THREE.Mesh(new THREE.CircleGeometry(.15, 16), new THREE.MeshStandardMaterial({ color: '#b8923f', roughness: 1, side: THREE.DoubleSide })); e.rotation.y = Math.PI / 2; e.position.set(x, .15, 0); fulcrum.add(e); }
+  const tilt = new THREE.Group(); tilt.position.y = top - .025; root.add(tilt);
+  const board = new THREE.Group(); tilt.add(board);
+  const plank = new THREE.Mesh(new THREE.BoxGeometry(.34, .05, 1.56), wood); board.add(plank);
+  for (const x of [-.1, .02, .12]) { const g = new THREE.Mesh(new THREE.BoxGeometry(.012, .052, 1.5), grain); g.position.x = x; board.add(g); }
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(.13, .13, .014, 18), new THREE.MeshStandardMaterial({ color: '#efd795', roughness: 1 })); seat.position.set(0, .032, .6); board.add(seat);
+  const mark = new THREE.Mesh(new THREE.RingGeometry(.08, .13, 24), new THREE.MeshBasicMaterial({ color: '#d6342c', side: THREE.DoubleSide })); mark.rotation.x = -Math.PI / 2; mark.position.set(0, .027, -.6); board.add(mark);
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(.035, 16), mark.material); dot.rotation.x = -Math.PI / 2; dot.position.set(0, .027, -.6); board.add(dot);
+  function setPivot(opt) { const p = TUNE.leverPivot[opt] ?? 0; fulcrum.position.z = p; tilt.position.z = p; board.position.z = -p; }
+  setPivot(pl?.opt);
+  let gag = -1, amp = 0;
+  return {
+    root, parts: { tilt, fulcrum }, setPivot,
+    update(dt) { if (gag < 0) return; gag += dt; tilt.rotation.x = -amp * Math.exp(-3.2 * gag) * Math.cos(9 * gag); if (gag > 2) { gag = -1; tilt.rotation.x = 0; } },
+    playGag(k = 1) { gag = 0; amp = Math.min(.42, .22 + .05 * k); },
+    reset() { gag = -1; tilt.rotation.x = 0; },
+    dispose() { root.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); },
+  };
 }
 // 10판 쌀자루: 삼베 자루에 붉은 글씨 띠를 두른 모양이에요.
 function makeSackAsset() {
@@ -1098,7 +1189,7 @@ function makeGateAsset() {
 }
 async function makeItem(pl, fixed, rig = false) {
   const def = PROPS[pl.type];
-  const asset = def.proc ? (pl.type === 'sack' ? makeSackAsset() : pl.type === 'gam' ? makeGamAsset() : makeGateAsset()) : await A.createPropAsset(pl.type);
+  const asset = def.proc ? (pl.type === 'sack' ? makeSackAsset() : pl.type === 'gam' ? makeGamAsset(!!pl.hang) : pl.type === 'lever' ? makeLeverAsset(pl) : makeGateAsset()) : await A.createPropAsset(pl.type);
   if (def.yaw) asset.root.rotation.y += def.yaw; // 에셋이 보는 쪽을 게임의 앞쪽(+z)에 맞춰요
   asset.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const group = new THREE.Group();
@@ -1143,12 +1234,20 @@ async function makeItem(pl, fixed, rig = false) {
 }
 // 던지기 궤적 미리보기 (점선 포물선과 떨어지는 자리)
 const arcMat = new THREE.LineDashedMaterial({ color: '#ea580c', dashSize: .12, gapSize: .08, transparent: true, opacity: .9, depthTest: false });
-const POWER_NAMES = ['끔', '약', '중', '강'];
+const POWER_NAMES = ['끔', '약', '중', '강', '위에서 툭'];
 function updateArc(it) {
   if (!it.arc) return;
   for (const c of [...it.arc.children]) { it.arc.remove(c); if (c.isSprite) { c.material.map.dispose(); c.material.dispose(); } else c.geometry.dispose(); }
   const p = it.pl.throwPower | 0;
   if (!p) return;
+  if (p === 4) { // 위에서 툭: 들고 있는 자리에서 곧장 아래로
+    const h = TUNE.dropHeight;
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -.08, 0), new THREE.Vector3(0, -h + .03, 0)]), arcMat); line.computeLineDistances(); line.renderOrder = 4; it.arc.add(line);
+    const mark = new THREE.Mesh(new THREE.RingGeometry(.12, .18, 24), new THREE.MeshBasicMaterial({ color: '#ea580c', transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
+    mark.rotation.x = -Math.PI / 2; mark.position.set(0, -h + .03 - (it.pl.y || 0), 0); it.arc.add(mark);
+    const tl = label(`${it.pl.throwAt || 0}초 툭!`, '#c2410c'); tl.scale.multiplyScalar(.7); tl.position.set(0, .32, 0); it.arc.add(tl);
+    return;
+  }
   const vh = TUNE.throwSpeed[p], vy = TUNE.throwUp, g = 9.81;
   const pts = [];
   for (let t = 0; t < 2; t += .02) { const y = .12 + vy * t - g * t * t / 2; pts.push(new THREE.Vector3(0, Math.max(0, y) + .02, vh * t)); if (y < 0) break; }
@@ -1162,7 +1261,7 @@ function handsUsed(except) { return items.filter(i => i !== except && !i.fixed &
 
 function applyPose(it) {
   const { pl } = it;
-  it.group.position.set(pl.x, pl.y || 0, pl.z);
+  it.group.position.set(pl.x, (pl.y || 0) + ((pl.throwPower | 0) === 4 ? TUNE.dropHeight : 0), pl.z); // 위에서 툭: 소년이 높이 들고 있어요
   it.group.rotation.set(0, yawOf(pl.rot), 0);
   if (it.tipRider) { const [tx, tz] = toWorld(pl, 0, TUNE.cartHandle); it.tipRider.pl.x = +tx.toFixed(3); it.tipRider.pl.z = +tz.toFixed(3); applyPose(it.tipRider); } // 리어카 손잡이 끝 물건은 같이 움직여요
   if (it === selected) placeGizmo(it);
@@ -1177,18 +1276,23 @@ function costUsed() { return items.filter(i => !i.fixed && !i.rig).reduce((n, i)
 const overMoves = () => (stage?.moves != null && movesUsed() > stage.moves) || (stage?.budget != null && costUsed() > stage.budget);
 function movesToast() { if (stage?.budget != null) { toast(`엽전이 모자라요. 이 판은 ${stage.budget}냥까지 쓸 수 있어요`, 2400); audio.sfx('fail'); return; } toast(`이 판은 ${stage.moves}수만 쓸 수 있어요. 바꾼 걸 되돌리거나 "처음대로"를 눌러요`, 2400); audio.sfx('fail'); }
 // ── 쌓기: 받침(호족반, 장독, 밥솥) 위에 작은 물건(고무신, 도시락, 놋주발, 밥솥)을 올려요 ──
+// 받침 자리: 보통은 받침 한가운데, 널뛰기 널은 앞 끝(얹는 자리)이에요.
+function seatOf(pl) { const sv = PROPS[pl.type].seat; if (!sv) return [pl.x, pl.z]; const [x, z] = toWorld(pl, sv[0], sv[1]); return [+x.toFixed(3), +z.toFixed(3)]; }
+function seatRider(b, r) { const [x, z] = seatOf(b.pl); r.pl.x = x; r.pl.z = z; applyPose(r); }
 function baseUnder(it, x, z) {
-  if (!it.def.stackable) return null;
+  if (!it.def.stackable || (it.pl.throwPower | 0) === 4) return null;
   let best = null, bd = TUNE.stackRadius;
   for (const b of items) {
     if (b === it || !b.def.top || (b.pl.y || 0) > 0) continue;
-    const d = Math.hypot(b.pl.x - x, b.pl.z - z);
-    if (d < bd && !items.some(o => o !== it && o !== b && (o.pl.y || 0) > 0 && Math.hypot(o.pl.x - b.pl.x, o.pl.z - b.pl.z) < .05)) { best = b; bd = d; }
+    const [sx, sz] = seatOf(b.pl), d = Math.hypot(sx - x, sz - z);
+    if (d < bd && !items.some(o => o !== it && o !== b && (o.pl.y || 0) > 0 && Math.hypot(o.pl.x - sx, o.pl.z - sz) < .05)) { best = b; bd = d; }
   }
   return best;
 }
-const ridersOf = b => b.def.top ? items.filter(o => o !== b && (o.pl.y || 0) > 0 && Math.hypot(o.pl.x - b.pl.x, o.pl.z - b.pl.z) < .05) : [];
-const stackedPair = (a, b) => { const [up, dn] = (a.y || 0) > 0 ? [a, b] : [b, a]; return (up.y || 0) > 0 && !(dn.y || 0) && PROPS[dn.type].top && Math.hypot(up.x - dn.x, up.z - dn.z) < .05; };
+const ridersOf = b => { if (!b.def.top) return []; const [sx, sz] = seatOf(b.pl); return items.filter(o => o !== b && (o.pl.y || 0) > 0 && Math.hypot(o.pl.x - sx, o.pl.z - sz) < .05); };
+const stackedPair = (a, b) => { const [up, dn] = (a.y || 0) > 0 ? [a, b] : [b, a]; if (!((up.y || 0) > 0 && !(dn.y || 0) && PROPS[dn.type].top)) return false; const [sx, sz] = seatOf(dn); return Math.hypot(up.x - sx, up.z - sz) < .05; };
+// 위에서 툭 하는 물건은 공중에 있어서 바닥 소품과 겹쳐도 돼요.
+const heldUp = pl => (pl.throwPower | 0) === 4;
 function removeItem(it) {
   for (const r of ridersOf(it)) { r.pl.y = 0; applyPose(r); }
   scene.remove(it.group);
@@ -1213,9 +1317,10 @@ function canPlace(pl, ignore) {
   for (const [x, z, r] of footprintCircles(pl)) {
     if (x - r < YARD.minX - .3 || x + r > YARD.maxX + .3 || z < YARD.minZ - .15 || z > YARD.maxZ + .1) return false;
     if (stage?.noPlace && Math.hypot(x - stage.noPlace.x, z - stage.noPlace.z) < stage.noPlace.r + r * .5) return false;
+    if (heldUp(pl)) continue; // 들고 있는 물건은 마당 안이기만 하면 돼요
     for (const [bx, bz, hx, hz] of staticBlocks()) if (Math.abs(x - bx) < hx + r * .8 && Math.abs(z - bz) < hz + r * .8) return false;
     for (const it of items) {
-      if (it === ignore || it === ignore?.tipRider || stackedPair(pl, it.pl) || (drag?.riders || []).includes(it)) continue;
+      if (it === ignore || it === ignore?.tipRider || heldUp(it.pl) || stackedPair(pl, it.pl) || (drag?.riders || []).includes(it)) continue;
       for (const [ox, oz, or] of footprintCircles(it.pl)) if (Math.hypot(x - ox, z - oz) < (r + or) * .82) return false;
     }
   }
@@ -1245,6 +1350,7 @@ async function loadStage(id) {
   buildingVis.length = 0;
   for (const [i, bd] of (stage.buildings || []).entries()) { const v = await buildBuilding(bd, i); buildingVis.push(v); stageDeco.add(v.group); }
   setTime(stage.time || (stage.sunset ? 'dusk' : 'noon'));
+  setWind(stage);
   paintTree(scene); // 22차 B안: 판에 새로 생긴 재질까지 질감 덧칠
   for (const f of stage.fixtures) {
     const it = await makeItem({ ...f, fixed: !f.rig }, !f.rig, !!f.rig);
@@ -1548,17 +1654,20 @@ function selectItem(it) {
     $('throw-power').innerHTML = `${UI.hand} 던지기: ${POWER_NAMES[it.pl.throwPower | 0]}`;
     $('throw-power').setAttribute('aria-pressed', (it.pl.throwPower | 0) > 0);
     $('throw-time').textContent = `⏱ ${it.pl.throwAt || 0}초에`;
+    if ((it.pl.throwPower | 0) === 4) $('throw-power').innerHTML = `${UI.hand} 위에서 툭`;
   }
   tools.classList.remove('hidden');
   if (selected) { selected.ring.visible = true; placeGizmo(selected); }
 }
 function rotateSelected(dir) {
   if (!selected || mode !== 'edit') return;
-  const pl = selected.pl, old = pl.rot;
+  const pl = selected.pl, old = pl.rot, rs = ridersOf(selected);
   pl.rot = (pl.rot + dir + 8) % 8;
-  if (!canPlace(pl, selected)) { pl.rot = old; toast('돌릴 자리가 없어요'); return; }
+  for (const r of rs) seatRider(selected, r); // 널 끝에 얹은 물건은 같이 돌아요
+  const undo = () => { pl.rot = old; applyPose(selected); for (const r of rs) seatRider(selected, r); };
+  if (!canPlace(pl, selected) || rs.some(r => !canPlace(r.pl, r))) { undo(); toast('돌릴 자리가 없어요'); return; }
   applyPose(selected);
-  if (overMoves()) { pl.rot = old; applyPose(selected); movesToast(); return; }
+  if (overMoves()) { undo(); movesToast(); return; }
   audio.sfx('rotate'); stepsDone.rot = true; saveLayout(); updateMeters();
 }
 $('rot-left').onclick = () => rotateSelected(1);
@@ -1566,12 +1675,16 @@ $('rot-right').onclick = () => rotateSelected(-1);
 $('sel-remove').onclick = () => { if (selected && !selected.rig) { removeItem(selected); audio.sfx('remove'); selectItem(null); saveLayout(); } };
 $('throw-power').onclick = () => {
   if (!selected) return;
-  const pl = selected.pl, next = ((pl.throwPower | 0) + 1) % 4;
+  const pl = selected.pl, next = ((pl.throwPower | 0) + 1) % 5; // 끔 → 약 → 중 → 강 → 위에서 툭
   if (next > 0 && !(pl.throwPower | 0) && handsUsed(selected) >= (stage.hands || 0)) {
     toast(stage.hands ? `이 판은 손으로 ${stage.hands}번만 던질 수 있어요` : '이 판에서는 던질 수 없어요', 1800);
     audio.sfx('fail'); return;
   }
+  const wasHeld = heldUp(pl);
+  if (next === 4) { for (const r of ridersOf(selected)) { r.pl.y = 0; if (!freeSpot(r)) removeItem(r); applyPose(r); } } // 들어 올리면 위에 얹힌 건 내려놔요
   pl.throwPower = next; if (!next) pl.throwAt = 0;
+  if (wasHeld && !next) { pl.y = 0; if (!canPlace(pl, selected)) { freeSpot(selected); toast('내려놓을 자리가 없어서 빈자리로 옮겼어요'); } }
+  applyPose(selected);
   updateArc(selected); selectItem(selected); updateMeters(); audio.sfx('click'); saveLayout();
 };
 $('throw-time').onclick = () => {
@@ -1591,7 +1704,8 @@ $('opt-toggle').onclick = () => {
   if (!selected) return;
   const opts = selected.def.options, cur = selected.pl.opt || opts[0][0];
   selected.pl.opt = opts[(opts.findIndex(o => o[0] === cur) + 1) % opts.length][0];
-  if (selected.pl.type === 'fan' || selected.pl.type === 'jangdok') { const vis = selected.overlay.visible; selected.overlay.parent.remove(selected.overlay); selected.overlay = overlayFor(selected.pl.type, selected.pl); selected.overlay.visible = vis; selected.group.add(selected.overlay); }
+  if (selected.pl.type === 'lever') selected.asset.setPivot(selected.pl.opt);
+  if (selected.pl.type === 'fan' || selected.pl.type === 'jangdok' || selected.pl.type === 'lever') { const vis = selected.overlay.visible; selected.overlay.parent.remove(selected.overlay); selected.overlay = overlayFor(selected.pl.type, selected.pl); selected.overlay.visible = vis; selected.group.add(selected.overlay); }
   selectItem(selected); audio.sfx('click'); saveLayout();
 };
 
@@ -1638,10 +1752,10 @@ function moveDrag(x, y) {
   const off = drag.offset || [0, 0];
   it.pl.x = snap(p.x + off[0]); it.pl.z = snap(p.z + off[1]);
   const base = baseUnder(it, it.pl.x, it.pl.z);
-  if (base) { it.pl.x = base.pl.x; it.pl.z = base.pl.z; it.pl.y = base.def.top; } else it.pl.y = 0;
+  if (base) { [it.pl.x, it.pl.z] = seatOf(base.pl); it.pl.y = base.def.top; } else it.pl.y = 0;
   drag.base = base;
-  for (const r of drag.riders || []) { r.pl.x = it.pl.x; r.pl.z = it.pl.z; applyPose(r); }
   applyPose(it);
+  for (const r of drag.riders || []) seatRider(it, r);
   const ok = canPlace(it.pl, it);
   it.ring.visible = true;
   it.ring.children.forEach(m => { m.material = ok ? ghostMat : badMat; });
@@ -1678,7 +1792,7 @@ function endDrag(cancel) {
   it.ring.children.forEach(m => { m.material = ghostMat; });
   if (cancel || overDrawer(d.y) || !d.ok) {
     if (d.fromDrawer || overDrawer(d.y)) { removeItem(it); if (!d.fromDrawer) audio.sfx('remove'); selectItem(null); }
-    else { Object.assign(it.pl, d.orig); applyPose(it); for (const r of d.riders || []) { r.pl.x = it.pl.x; r.pl.z = it.pl.z; applyPose(r); } toast('여기에는 놓을 수 없어요'); }
+    else { Object.assign(it.pl, d.orig); applyPose(it); for (const r of d.riders || []) seatRider(it, r); toast('여기에는 놓을 수 없어요'); }
     saveLayout();
     return;
   }
@@ -1929,6 +2043,7 @@ function startPlay() {
   for (const v of buildingVis) v.overlay.visible = false;
   halmae.say('');
   setPip(true); updatePip(0);
+  player?.planHands(items, TUNE.dropHeight); // 손 쓰는 물건이 있으면 그 순간에 소년이 나와요
   document.body.classList.add('playing');
   { const c = $('clap'); c.classList.remove('on'); void c.offsetWidth; c.classList.add('on'); clearTimeout(startPlay.t); startPlay.t = setTimeout(() => c.classList.remove('on'), 900); }
   audio.sfx('start'); audio.setTempo(120);
@@ -1950,6 +2065,8 @@ function stopPlay(silent) {
     if (it.pl.type === 'stove') { if (it.asset.parts?.ember) it.asset.parts.ember.visible = true; if (it.asset.parts?.steam) it.asset.parts.steam.visible = true; }
   }
   resetBuildings();
+  player?.stopHands();
+  for (const it of items) { if (it.asset.parts?.stem) it.asset.parts.stem.visible = true; it.asset.reset?.(); }
   if (mosq.marker) mosq.marker.visible = true;
   for (const fx of effects) fx.dispose(); effects.length = 0; clearJiggles(); hitStopUntil = 0;
   rain.visible = false;
@@ -2049,6 +2166,58 @@ const rain = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBa
 { const p = [], r = rng(21); for (let i = 0; i < 700; i++) { const x = (r() - .5) * 12, y = r() * 6, z = (r() - .5) * 9 + .5; p.push(x, y, z, x - .05, y - .35, z + .02); } rain.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); }
 rain.visible = false; scene.add(rain);
 
+// ── 판 바람(4장): 풍향계(바람 자루), 마당을 가로지르는 바람 줄, 위쪽 바람 표시 ──
+const WIND_DIR_NAMES = ['앞쪽', '앞·오른쪽', '오른쪽', '집·오른쪽', '집 쪽', '집·왼쪽', '왼쪽', '앞·왼쪽']; // 바람이 불어 가는 쪽
+const windFx = { group: new THREE.Group(), sock: null, streaks: null, pts: [], on: false, last: '' };
+scene.add(windFx.group); windFx.group.visible = false;
+{
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.03, .04, 2.1, 8), new THREE.MeshStandardMaterial({ color: '#8b8f94', metalness: .4, roughness: .5 }));
+  pole.position.y = 1.05; pole.castShadow = true; windFx.group.add(pole);
+  const sock = new THREE.Group(); sock.position.y = 2.05; windFx.group.add(sock); windFx.sock = sock;
+  const ringM = new THREE.Mesh(new THREE.TorusGeometry(.13, .012, 6, 16), new THREE.MeshStandardMaterial({ color: '#4b5563' })); sock.add(ringM);
+  const tube = new THREE.Group(); sock.add(tube); windFx.tube = tube;
+  for (let i = 0; i < 4; i++) { // 빨강·하양 줄무늬 자루. 끝으로 갈수록 가늘어요
+    const r0 = .13 - i * .022, r1 = .13 - (i + 1) * .022;
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, .18, 14, 1, true), new THREE.MeshStandardMaterial({ color: i % 2 ? '#f8fafc' : '#e2483d', roughness: .8, side: THREE.DoubleSide }));
+    seg.rotation.x = Math.PI / 2; seg.position.z = .09 + i * .18; seg.castShadow = true; tube.add(seg);
+  }
+  const N = 36, pos = new Float32Array(N * 6), r = rng(77);
+  for (let i = 0; i < N; i++) windFx.pts.push({ x: YARD.minX + r() * (YARD.maxX - YARD.minX), y: .12 + r() * 1.1, z: YARD.minZ + r() * (YARD.maxZ - YARD.minZ), len: .16 + r() * .22, ph: r() * 6 });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  windFx.streaks = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: .55, depthWrite: false }));
+  windFx.streaks.frustumCulled = false; windFx.streaks.renderOrder = 5; scene.add(windFx.streaks); windFx.streaks.visible = false;
+}
+function setWind(st) {
+  const on = !!st?.wind?.speed; windFx.on = on;
+  windFx.group.visible = windFx.streaks.visible = on; $('wind-chip').classList.toggle('hidden', !on);
+  if (on) windFx.group.position.set(YARD.minX + .25, 0, YARD.maxZ - .25);
+}
+const _w0 = new THREE.Vector3(), _w1 = new THREE.Vector3();
+function tickWind(dt) {
+  if (!windFx.on || !stage?.wind) return;
+  const W = windAt(stage, mode === 'play' && sim ? sim.t : performance.now() / 1000);
+  const yaw = Math.atan2(W.dx, W.dz), k = Math.min(1, W.speed / 3), now = performance.now() / 1000;
+  windFx.sock.rotation.y = yaw + Math.sin(now * 3.1) * .08 * k;
+  windFx.tube.rotation.x = (1 - k) * .9 + Math.sin(now * 7) * .04; // 약하면 축 처지고, 세면 쭉 펴져요
+  const a = windFx.streaks.geometry.attributes.position;
+  for (let i = 0; i < windFx.pts.length; i++) {
+    const p = windFx.pts[i];
+    p.x += W.dx * W.speed * 1.4 * dt; p.z += W.dz * W.speed * 1.4 * dt;
+    if (p.x > YARD.maxX + .5) p.x -= YARD.maxX - YARD.minX + 1; if (p.x < YARD.minX - .5) p.x += YARD.maxX - YARD.minX + 1;
+    if (p.z > YARD.maxZ + .5) p.z -= YARD.maxZ - YARD.minZ + 1; if (p.z < YARD.minZ - .5) p.z += YARD.maxZ - YARD.minZ + 1;
+    const y = p.y + Math.sin(now * 2 + p.ph) * .06, L = p.len * (.5 + k);
+    a.setXYZ(i * 2, p.x, y, p.z); a.setXYZ(i * 2 + 1, p.x - W.dx * L, y, p.z - W.dz * L);
+  }
+  a.needsUpdate = true; windFx.streaks.material.opacity = .18 + .22 * k;
+  // 위쪽 표시: 지금 시점에서 화면 위 바람 방향으로 화살표를 돌려요
+  _w0.set(0, .5, .5).project(camera); _w1.set(W.dx, .5, .5 + W.dz).project(camera);
+  const ang = Math.atan2(_w1.x - _w0.x, _w1.y - _w0.y) * 180 / Math.PI;
+  const txt = `바람 ${WIND_DIR_NAMES[stage.wind.dir | 0]}으로 ${W.speed.toFixed(1)} m/s`;
+  if (txt !== windFx.last) { $('wind-text').textContent = txt; windFx.last = txt; }
+  document.querySelector('#wind-chip .wind-arrow').style.transform = `rotate(${ang.toFixed(0)}deg)`;
+  $('wind-chip').classList.toggle('gust', W.speed > stage.wind.speed * 1.12);
+}
+
 // ── 시뮬레이션 이벤트 → 화면·소리·할매 ──
 function itemById(id) { return typeof id === 'string' && id[0] === 'b' ? buildingVis[+id.slice(1)] : items[id]; }
 const lvOf = e => e.speed ? audio.hitLevel(e.speed) : .7; // 충돌 세기(0~1). 세기가 없는 이벤트는 보통 세기로 봐요.
@@ -2125,6 +2294,21 @@ function handleEvent(e) {
       if (l > .4 && (e.a === 'dirt' || e.b === 'dirt') && e.y < .4) puff(e.x, .04, e.z, '#d8c29a', Math.round(2 + 6 * l), .4 + .5 * l, .5);
       break;
     }
+    case 'drop': { const c = it.group.position; audio.sfx('swoosh', c, .7); floatText('툭!', c.x, c.y + .35, c.z, '#c2410c'); trail(it, '#fff6d8', .5); break; } // 소년이 손을 놓아요
+    case 'lever': { // 널뛰기: 널이 출렁이며 얹은 물건이 휙
+      const c = it.group.position; it.asset.playGag?.(e.ratio || 1);
+      audio.impact('wood', 'wood', 5, c); audio.sfx('hop', c, .9); hitStop(60);
+      floatText(`널뛰기! ×${e.ratio}`, c.x, 1.0, c.z, '#b45309'); puff(c.x, .05, c.z, '#d8c29a', 10, .9, .6);
+      for (const l of e.launched || []) { const tg = itemById(l.id); if (tg) trail(tg, '#fde68a', 1.2); }
+      break;
+    }
+    case 'gam-drop': { // 홍시를 맞혔어요
+      if (it.asset.parts?.stem) it.asset.parts.stem.visible = false;
+      const c = it.group.position; audio.sfx('pop', c, .25); floatText('맞혔다!', c.x, c.y + .45, c.z, '#c2410c');
+      for (let i = 0; i < 3; i++) setTimeout(() => puff(c.x, c.y + .3, c.z, '#6f9a3a', 4, .8, .8), i * 60); // 잎이 떨어져요
+      break;
+    }
+    case 'splat': { const ok = e.into === 'basket'; audio.impact('cloth', ok ? 'wood' : 'dirt', 2, it.group.position); floatText(ok ? '쏙!' : '철퍼덕', e.x, .6, e.z, ok ? '#15803d' : '#b45309'); if (!ok) puff(e.x, .05, e.z, '#e8551a', 6, .5, .5); kick(it, 2, 0); break; }
     case 'kick': { // 호족반이 들썩이며 튕김
       it.asset.playGag?.(); kick(it, -2.6, 4); const c = it.group.position;
       audio.impact('wood', 'dirt', 4, c); audio.sfx('hop', c, .7);
@@ -2435,17 +2619,26 @@ async function onEnd(e) {
     if (scene.pre) { faceShot(1.3, 1.0); await playBeats(scene.pre, () => tk === cut.token, true); }
     faceShot(1.05, .8); shakeScreen(.9); audio.sfx('cutin');
     const gag = halmae.playGag(line); startWakeMoves(scene, after);
-    setTimeout(() => { if (tk !== cut.token) return; cut.shot = 'yard'; focusHalmae(1.9); cutBars(true, line, !(stage.goal === 'wake' && e.ok)); audio.sfx('drum'); }, 1100);
+    if (player) { player.stopHands(); placeBoyOts(); } // 할매가 일어나며 소년 쪽으로 돌아봐요
+    setTimeout(() => { if (tk !== cut.token) return; if (player) { otsOn('halmae'); player.pose(stage.goal === 'wake' && e.ok ? 'cheer' : 'flinch'); } else { cut.shot = 'yard'; focusHalmae(1.9); } cutBars(true, line, !(stage.goal === 'wake' && e.ok)); audio.sfx('drum'); }, 1100);
     await Promise.all([gag, wait(4100 + (scene.hold || 0))]);
-    if (tk === cut.token) { cut.on = false; cut.shot = 'yard'; cutBars(false); document.body.classList.remove('cutting'); setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400); }
+    if (tk === cut.token) { cut.on = false; cut.shot = 'yard'; otsOff(); cutBars(false); document.body.classList.remove('cutting'); setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400); }
     if (stage.goal === 'wake' && e.ok) { halmae.expr('smug', .3); setTimeout(() => halmae.expr('pleased', .3), 1400); }
     msg = stage.goal === 'wake' ? (e.ok ? '할매가 저녁 드시러 일어나셨어요!' : '할매는 깼지만 뻥튀기가 안 터졌어요.\n뻥튀기를 터뜨려서 깨워야 해요.') : lastWakeLine.replace(/\n/g, ' ');
   } else if (e.ok) {
     setCrisis(false); focusHalmae(1.6);
     msg = pick(LINES.clear, stage.id);
-    halmae.say(msg, false); halmae.expr('pleased', .4);
+    halmae.expr('pleased', .4);
     audio.sfx('clear');
-    await wait(1600);
+    if (player) { // 소년 등 뒤에서: 할매는 계속 쿨쿨, 소년은 조용히 주먹을 불끈
+      player.stopHands(); setPip(false);
+      const tk = ++cut.token; cut.on = true; cut.skipped = false; cut.wakers = [];
+      document.body.classList.add('cutting'); $('cut').classList.remove('hidden');
+      otsOn(); player.pose('peek', true); cutBars(true, msg, false);
+      setTimeout(() => { if (tk === cut.token) player.pose('cheer'); }, 700);
+      await wait(2100);
+      if (tk === cut.token) { cut.on = false; cut.shot = 'yard'; otsOff(); cutBars(false); document.body.classList.remove('cutting'); setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400); }
+    } else { halmae.say(msg, false); await wait(1600); }
   } else {
     setCrisis(false);
     audio.sfx('fail');
@@ -2534,6 +2727,7 @@ const STAGE_LOOK = {
   phone: { goal: '8냥으로 전화벨 막기' },
   whisper: { goal: '잠꼬대로 번호 듣고 다시 재우기' },
   exit: { goal: '유모차 내보내고 전화벨 막기' },
+  gam: { goal: '널뛰기로 홍시 맞히기' },
 };
 let selChapter = null;
 function showSelect() {
@@ -2668,6 +2862,8 @@ function frame() {
   snoreT += dt;
   if (snoreT > 3.6 && halmae && (mode === 'edit' || mode === 'play') && (!sim || sim.gauge < 30)) { snoreT = 0; audio.sfx('snore'); }
   halmae?.update(dt); tickWakeMoves(dt);
+  if (player) { if (mode === 'play' && sim) player.tickHands(sim.t); player.update(dt); }
+  tickWind(dt);
   for (let i = effects.length - 1; i >= 0; i--) if (!effects[i].update(adt)) { effects[i].dispose(); effects.splice(i, 1); }
   if (titleOrbit) tickTitleView(performance.now());
   tickCamera(dt);
@@ -2685,6 +2881,10 @@ function frame() {
     aimFaceCam(cut.faceFrom + (cut.faceTo - cut.faceFrom) * e, innerWidth / innerHeight, now / 1000);
     if (shake > 0) { faceCam.position.x += shake * .05 * Math.sin(now * .09); faceCam.position.y += shake * .03 * Math.cos(now * .11); }
     renderer.render(scene, faceCam);
+  } else if (cut.on && cut.shot === 'ots' && player) { // 어깨너머 컷씬
+    if (ots.follow === 'halmae' && halmae) { halmae.bones.head.getWorldPosition(ots.target); ots.target.y -= .15; }
+    otsAim(otsCam, player.root.position, ots.target, { drift: Math.min(.3, (now - ots.t0) / 1000 * .12), aspect: innerWidth / innerHeight });
+    renderer.render(scene, otsCam);
   } else renderer.render(scene, camera);
   if (pip.on && halmae) renderPip(now / 1000);
   requestAnimationFrame(frame);
@@ -2866,7 +3066,8 @@ async function boot() {
     bar.style.width = '45%';
     await Promise.all([buildHouse(), buildDecor(), loadCritters()]);
     bar.style.width = '70%';
-    await Promise.all(PROP_ORDER.map(t => A.loadPropModule(t)));
+    await Promise.all(PROP_ORDER.filter(t => !PROPS[t].proc).map(t => A.loadPropModule(t)));
+    player = await createPlayer(scene, A.assetBase(), { puff }); // 소년 모델이 없어도 게임은 돼요
     bar.style.width = '100%';
   } catch (err) {
     console.error(err);
@@ -2887,7 +3088,7 @@ async function boot() {
     $('loading').classList.add('hidden');
     showTitle();
   }
-  window.__game = { cut, get halmae() { return halmae; }, drawTalk, drawWake, faceCam, aimFaceCam, renderer, get sim() { return sim; }, get mode() { return mode; }, items: () => items, get selected() { return selected; }, tut, buildings: buildingVis, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
+  window.__game = { cut, get player() { return player; }, ots, otsOn, select: it => selectItem(it), get halmae() { return halmae; }, drawTalk, drawWake, faceCam, aimFaceCam, renderer, get sim() { return sim; }, get mode() { return mode; }, items: () => items, get selected() { return selected; }, tut, buildings: buildingVis, startPlay, stopPlay, loadStage, camera, scene, say: showBubble, combo: showCombo, focusHalmae, applyTheme };
 }
 // ── 15차 A1: 1판 따라 하기 ──
 // 처음 하는 사람이 1판에서 "놓기 → 돌리기 → (하나 더) → 재생"을 손으로 한 번씩 해 봐요.
