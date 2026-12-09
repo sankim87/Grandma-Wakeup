@@ -282,6 +282,38 @@ function renderPip(t) {
 const cut = { on: false, token: 0, shot: 'yard', faceT0: 0, faceFrom: 1.6, faceTo: 1.05, skipped: false, wakers: [], seen: new Set() };
 function cutWait(ms) { return cut.skipped ? Promise.resolve() : new Promise(r => { const id = setTimeout(r, ms * (window.__cutScale || 1)); cut.wakers.push(() => { clearTimeout(id); r(); }); }); }
 function skipCut() { if (!cut.on || cut.skipped) return; cut.skipped = true; cut.wakers.splice(0).forEach(f => f()); }
+// 이슈 #40 1단계: 할매가 깨서 실패가 확정되면 기상 컷 위에 「고쳐서 다시」를 띄워요.
+// 처음 보는 기상 컷은 1초 뒤에, 이미 본 컷(save.wakeSeen)은 첫 화면부터 띄워요. 컷은 그대로 계속 볼 수 있어요.
+const cutFix = { tk: -1, timer: 0, aborted: new Promise(() => {}), abort: null };
+function armCutFix(tk, sceneId) {
+  disarmCutFix();
+  save.wakeSeen ||= [];
+  const seen = save.wakeSeen.includes(sceneId);
+  if (!seen) { save.wakeSeen.push(sceneId); writeSave(); }
+  cutFix.tk = tk;
+  cutFix.aborted = new Promise(r => { cutFix.abort = r; });
+  const show = () => { if (cutFix.tk !== tk || cut.token !== tk) return; const b = $('cut-fix'); b.classList.remove('hidden'); b.focus({ preventScroll: true }); };
+  if (seen) show(); else cutFix.timer = setTimeout(show, 1000);
+}
+function disarmCutFix() {
+  clearTimeout(cutFix.timer); cutFix.tk = -1; cutFix.aborted = new Promise(() => {});
+  const b = $('cut-fix'); b.classList.add('hidden'); if (document.activeElement === b) b.blur();
+}
+function cutFixNow() {
+  if (cutFix.tk === -1 || cutFix.tk !== cut.token || mode !== 'result') return;
+  const abort = cutFix.abort;
+  disarmCutFix();
+  // 이 시도의 컷 타이머·대사·동작이 다시 살아나지 않게 토큰을 올리고 컷을 닫아요.
+  cut.token++; cut.on = false; cut.skipped = true; cut.wakers.splice(0).forEach(f => f()); cut.shot = 'yard';
+  wakeDir.on = false;
+  cutBars(false); document.body.classList.remove('cutting'); $('cut').classList.add('hidden');
+  if (halmae) halmae.model.position.y = 0; // 벌떡 뛰어오르던 높이를 되돌려요
+  tutResult(false);
+  stopPlay(); showDiag();
+  Object.assign(view, viewGoal); updateCamera();
+  abort?.();
+  $('play').focus({ preventScroll: true });
+}
 function cutBars(on, line = '', angry = false) {
   const el = $('cut');
   el.classList.toggle('on', on); el.classList.toggle('angry', angry);
@@ -1807,7 +1839,7 @@ $('cam-home').onclick = () => resetView();
 addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!$('settings').classList.contains('hidden')) closeSettings(); else if (!cut.on && $('loading').classList.contains('hidden')) openSettings(); e.preventDefault(); return; }
   if (!$('settings').classList.contains('hidden')) return;
-  if (cut.on) { skipCut(); e.preventDefault(); return; }
+  if (cut.on) { if (e.target === $('cut-fix') && (e.key === 'Enter' || e.key === ' ')) return; skipCut(); e.preventDefault(); return; }
   if (e.target.closest?.('input,textarea')) return;
   if (e.code === 'Space' && !$('hud').classList.contains('hidden') && $('result').classList.contains('hidden')) { e.preventDefault(); togglePlay(); }
   if ((e.key === 'r' || e.key === 'R') && selected) rotateSelected(e.shiftKey ? 1 : -1);
@@ -2408,6 +2440,7 @@ function askCode() {
   });
 }
 async function onEnd(e) {
+  let earlyDiag = null;
   if (stage.goal === 'whisper' && e.ok) { const right = await askCode(); if (!right) e = { ...e, ok: false, reason: 'wrongCode' }; else audio.sfx('clear'); }
   const result = { ok: e.ok, reason: e.reason };
   const stats = sim.stats();
@@ -2432,12 +2465,18 @@ async function onEnd(e) {
     const tk = ++cut.token; cut.on = true; cut.skipped = false; cut.wakers = [];
     document.body.classList.add('cutting'); $('cut').classList.remove('hidden'); cutBars(true, '', true);
     setPip(false);
+    // 이슈 #40 1단계: 실패가 확정되면 컷 도중에도 「고쳐서 다시」를 눌러 바로 편집으로 돌아가요.
+    // 진단·실패 횟수는 지금 한 번만 계산해요(컷을 끊어도 한 번만 세요).
+    if (!(stage.goal === 'wake' && e.ok)) { earlyDiag = diagnose(false, e); armCutFix(tk, scene.id); }
     if (scene.pre) { faceShot(1.3, 1.0); await playBeats(scene.pre, () => tk === cut.token, true); }
+    if (tk !== cut.token) return;
     faceShot(1.05, .8); shakeScreen(.9); audio.sfx('cutin');
     const gag = halmae.playGag(line); startWakeMoves(scene, after);
     setTimeout(() => { if (tk !== cut.token) return; cut.shot = 'yard'; focusHalmae(1.9); cutBars(true, line, !(stage.goal === 'wake' && e.ok)); audio.sfx('drum'); }, 1100);
-    await Promise.all([gag, wait(4100 + (scene.hold || 0))]);
-    if (tk === cut.token) { cut.on = false; cut.shot = 'yard'; cutBars(false); document.body.classList.remove('cutting'); setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400); }
+    await Promise.race([Promise.all([gag, wait(4100 + (scene.hold || 0))]), cutFix.aborted]);
+    if (tk !== cut.token) return; // 컷 도중 「고쳐서 다시」를 눌렀어요. 이 시도의 결과창은 띄우지 않아요.
+    disarmCutFix();
+    { cut.on = false; cut.shot = 'yard'; cutBars(false); document.body.classList.remove('cutting'); setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400); }
     if (stage.goal === 'wake' && e.ok) { halmae.expr('smug', .3); setTimeout(() => halmae.expr('pleased', .3), 1400); }
     msg = stage.goal === 'wake' ? (e.ok ? '할매가 저녁 드시러 일어나셨어요!' : '할매는 깼지만 뻥튀기가 안 터졌어요.\n뻥튀기를 터뜨려서 깨워야 해요.') : lastWakeLine.replace(/\n/g, ' ');
   } else if (e.ok) {
@@ -2465,7 +2504,7 @@ async function onEnd(e) {
   }[e.reason];
   if (reasonText) msg = reasonText;
   if (msg === quote) msg = '';
-  msg = [msg, diagnose(result.ok, e)].filter(Boolean).join('\n');
+  msg = [msg, earlyDiag ?? diagnose(result.ok, e)].filter(Boolean).join('\n');
   tutResult(result.ok);
   showResult(result.ok, stars, msg, signature, stats, quote, e);
 }
@@ -2623,7 +2662,8 @@ document.querySelectorAll('.halmae-card').forEach(b => b.onclick = () => {
   document.querySelectorAll('.halmae-card').forEach(c => c.setAttribute('aria-checked', c === b));
   previewHalmae(titlePick);
 });
-$('cut').addEventListener('pointerdown', e => { e.preventDefault(); skipCut(); });
+$('cut').addEventListener('pointerdown', e => { if (e.target.closest('#cut-fix')) return; e.preventDefault(); skipCut(); });
+$('cut-fix').onclick = e => { e.stopPropagation(); audio.sfx('click'); cutFixNow(); };
 $('start').onclick = () => { audio.unlockAudio(); audio.sfx('start'); chooseHalmae(titlePick); };
 $('title-mute').onclick = () => { audio.unlockAudio(); audio.setMuted(!audio.isMuted()); syncMute(); };
 $('change-halmae').onclick = () => { $('select').classList.add('hidden'); showTitle(); };
