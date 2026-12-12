@@ -140,6 +140,26 @@ export const SOLUTIONS = {
       { type: 'gomusin', x: -.3, z: 1.42, rot: 0 },
       { type: 'dosirak', x: -1.2, z: .6, rot: 4, throwPower: 1, throwAt: 4 }] },
   ],
+  15: [
+    { name: '놋주발을 떨굼 자리에 툭 → 널이 고무신을 날려 홍시를 맞힘', props: [
+      { type: 'lever', x: .05, z: 0, rot: 6, opt: 'mid' },
+      { type: 'gomusin', x: -.55, z: 0, y: .33, rot: 6 },
+      { type: 'bowl', x: .65, z: 0, rot: 6, throwPower: 4, throwAt: 0 }] },
+    { name: '가벼운 도시락을 툭 → 널을 홍시 쪽으로 0.1 m 더 붙여서 맞힘', props: [
+      { type: 'lever', x: -.05, z: 0, rot: 6, opt: 'mid' },
+      { type: 'gomusin', x: -.65, z: 0, y: .33, rot: 6 },
+      { type: 'dosirak', x: .55, z: 0, rot: 6, throwPower: 4, throwAt: 0 }] },
+  ],
+  16: [
+    { name: '바람이 불어오는 쪽으로 0.4 m 옮겨 쏘기: 도시락 툭 → 고무신이 돌담을 넘고 바람에 휘어 홍시를 맞힘', props: [
+      { type: 'lever', x: .1, z: .9, rot: 6, opt: 'mid' },
+      { type: 'gomusin', x: -.5, z: .9, y: .33, rot: 6 },
+      { type: 'dosirak', x: .7, z: .9, rot: 6, throwPower: 4, throwAt: 0 }] },
+    { name: '김치를 툭(무거움) → 더 빠른 고무신은 바람에 덜 휘어서 0.3 m만 옮겨도 맞힘', props: [
+      { type: 'lever', x: .2, z: 1.0, rot: 6, opt: 'mid' },
+      { type: 'gomusin', x: -.4, z: 1.0, y: .33, rot: 6 },
+      { type: 'kimchi', x: .8, z: 1.0, rot: 6, throwPower: 4, throwAt: 0 }] },
+  ],
   14: [
     { name: '손 1번: 선풍기·다라이로 유모차를 좌판 옆으로 밀고 → 도시락으로 깨우면 내달려 아치 선을 넘고 부스를 쳐서 수화기를 내림', props: [
       { type: 'fan', x: -4.2, z: -.4, rot: 2, opt: 'on', power: 2 },

@@ -157,6 +157,14 @@ export const PROPS = {
     output: '경운기로 밀거나 뻥튀기 폭발로 날려야 움직여요',
     noise: 3, footprint: [[0, 0, .32]],
   },
+  // 4장: 지렛대(널뛰기 널). 앞쪽 끝(얹는 자리)에 작은 물건을 올리고, 뒤쪽 끝(떨굼 자리)에 위에서 물건을 떨어뜨리면 얹은 물건이 앞으로 날아가요.
+  lever: {
+    name: '널뛰기 널', proc: true, top: .33, seat: [0, .6],
+    input: '뒤쪽 끝(떨굼 자리)에 위에서 물건이 떨어지면',
+    output: '앞쪽 끝(얹는 자리)에 올린 물건을 보는 쪽 위로 휙 날려요. 떨어뜨린 물건이 무거울수록 세게 날아가요. 받침을 옮기면 팔 길이 비율이 바뀌어요',
+    noise: 4, footprint: [[0, -.5, .2], [0, 0, .2], [0, .5, .2]],
+    options: [['mid', '받침 가운데'], ['long', '받침 떨굼 쪽'], ['short', '받침 얹는 쪽']],
+  },
   gate: {
     name: '철대문', proc: true,
     input: '무언가 부딪히면',
@@ -192,10 +200,10 @@ export const MATERIALS = {
 };
 export const PROP_MATERIAL = {
   fan: 'metal', mompe: 'cloth', speaker: 'metal', gomusin: 'rubber', popper: 'metal',
-  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic', tv: 'wood', dog: 'wood', bike: 'metal', cart: 'metal', gate: 'metal', jug: 'plastic', tiller: 'metal', sack: 'cloth', kimchi: 'cloth', walker: 'metal', gam: 'rubber', phone: 'metal',
+  darai: 'basin', jangdok: 'clay', dosirak: 'tin', bowl: 'brass', cooker: 'plastic', hojokban: 'wood', stove: 'metal', pump: 'metal', najeon: 'wood', ricebox: 'plastic', tv: 'wood', dog: 'wood', bike: 'metal', cart: 'metal', gate: 'metal', jug: 'plastic', tiller: 'metal', sack: 'cloth', kimchi: 'cloth', walker: 'metal', gam: 'rubber', phone: 'metal', lever: 'wood',
 };
 
-export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban', 'tv', 'dog', 'tiller', 'kimchi', 'walker'];
+export const PROP_ORDER = ['fan', 'mompe', 'gomusin', 'darai', 'speaker', 'jangdok', 'dosirak', 'cooker', 'bowl', 'popper', 'hojokban', 'tv', 'dog', 'tiller', 'kimchi', 'walker', 'lever'];
 
 export const TUNE = {
   windRange: 3, swingPeriod: 4, windCos: .82, windForce: 7.5, windTop: 2.1,
@@ -228,8 +236,14 @@ export const TUNE = {
   tillerSpeed: .6, tillerTime: 2.4, tillerNoise: 60, tillerPutt: 12, tillerPuttGap: .5, millLen: 3, sackMass: 1.5,
   walkerDash: 2.2, walkerDamp: .3, walkerHit: 1.2, crashFling: 2.6, crashUp: 3, crashNoise: 6, gamRoll: 1.2, gamUp: 1.5, sortHold: 1, wrongSort: 10, phoneRing: 110, phoneRingTime: 3,
   whisperLow: 60, whisperHigh: 85, whisperHold: 3, whisperCalm: 30, whisperWindow: 15, // 13판: 잠꼬대 구간(게이지), 버틸 시간, 다시 재울 기준과 제한 시간 // 11판: 유모차가 내달리는 속도(m/s)·깨우는 충돌 세기, 짝 맞춘 채 버티는 시간, 엉뚱한 그릇 벌점
+  // 4장 지렛대: 받침 위치별 받침 z(널 기준, 떨굼 자리 -0.6 / 얹는 자리 +0.6), 떨굼 반발, 날아가는 각도(60도), 최고 속도
+  leverPivot: { mid: 0, long: -.2, short: .2 }, leverBounce: .6, leverMin: 1.5, leverMax: 7.5, leverUp: .866, leverFwd: .5, leverNoise: 4,
+  // 손으로 위에서 떨어뜨리기(던지기 단계 4): 놓인 자리 위 이 높이에서 손을 놓아요
+  dropHeight: 1.25,
+  // 바람(판 변수): 풍속 1 m/s당 바람을 받는 넓이 1에 주는 힘(N). 돌풍은 gustPeriod초마다 ±gustAmp만큼 오르내려요
+  gustK: 1.1, gustPeriod: 5, gustAmp: .3,
   jugFwd: 4.4, jugBack: 4.2, jugMass: 2, flingUp: 3.5, flingFwd: 1.4, flingReach: .42, cartHandle: 1.5,
 };
 
 // 12판 엽전 값(냥). 예산이 있는 판에서 서랍 카드에 보여 주고, 놓은 소품 값의 합이 예산을 넘으면 놓을 수 없어요.
-export const PRICES = { gomusin: 1, dosirak: 1, kimchi: 1, mompe: 2, darai: 2, hojokban: 2, bowl: 2, jangdok: 2, fan: 3, cooker: 3, walker: 3, tv: 3, dog: 3, speaker: 4, tiller: 5, popper: 6 };
+export const PRICES = { lever: 2, gomusin: 1, dosirak: 1, kimchi: 1, mompe: 2, darai: 2, hojokban: 2, bowl: 2, jangdok: 2, fan: 3, cooker: 3, walker: 3, tv: 3, dog: 3, speaker: 4, tiller: 5, popper: 6 };

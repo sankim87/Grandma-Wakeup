@@ -30,7 +30,7 @@ export async function createPropAsset(type) {
   return mod[def.fn]({ ...def.opts, idle: false });
 }
 export const assetBase = () => base;
-export const thumbUrl = type => `${base}sets/country-yard/renders/${PROPS[type].asset}-model.webp`;
+export const thumbUrl = type => PROPS[type].proc ? new URL(`../img/props/${type}.webp`, import.meta.url).href : `${base}sets/country-yard/renders/${PROPS[type].asset}-model.webp`; // 게임에서 만든 소품(널뛰기 널)은 게임 저장소 그림을 써요
 export const halmaeSheetUrl = () => `${base}characters/halmae/renders/halmae-turnaround.webp`;
 export async function loadHalmaeModule() { return import(`${base}characters/halmae/halmae.js`); }
 export async function loadHouseModule() { return import(`${base}sets/village-market/buildings/grandma-house/grandma-house.js`); }

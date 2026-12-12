@@ -146,5 +146,5 @@ export const FACES_SVG = {
 
 // 낮잠 지도 카드 그림 (26차): 판마다 컨셉 소품을 생성 AI 그림 한 장(4×4)으로 그린 뒤 하나씩 잘라 투명 WebP로 넣었어요.
 // 원본 시트와 자르는 법은 img/stage/README.md에 있어요. 위의 SVG는 작은 자리(장 칸 자물쇠 등)에 계속 써요.
-const ART_GOALS = ['basket', 'stone', 'broadcast', 'eave', 'wake', 'defuse', 'find', 'sabotage', 'melody', 'mask', 'sort', 'phone', 'whisper', 'exit', 'lock', 'soon'];
+const ART_GOALS = ['basket', 'stone', 'broadcast', 'eave', 'wake', 'defuse', 'find', 'sabotage', 'melody', 'mask', 'sort', 'phone', 'whisper', 'exit', 'gam', 'lock', 'soon'];
 export const stageArt = (goal, label = '') => `<img class="gi gi-art" src="img/stage/${ART_GOALS.includes(goal) ? goal : 'basket'}.webp" alt="${label}" width="256" height="256" decoding="async" draggable="false">`;
