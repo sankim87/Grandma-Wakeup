@@ -14,6 +14,7 @@ import { ICONS, UI, FACES_SVG, stageArt } from './icons.js';
 import { createAmbient } from './ambient.js';
 import * as SC from './scenery.js';
 import { paintTree, setPaint } from './paint.js';
+import { stageTimeline, millStart, prevented } from './timeline.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -316,6 +317,38 @@ function renderPip(t) {
 const cut = { on: false, token: 0, shot: 'yard', faceT0: 0, faceFrom: 1.6, faceTo: 1.05, skipped: false, wakers: [], seen: new Set() };
 function cutWait(ms) { return cut.skipped ? Promise.resolve() : new Promise(r => { const id = setTimeout(r, ms * (window.__cutScale || 1)); cut.wakers.push(() => { clearTimeout(id); r(); }); }); }
 function skipCut() { if (!cut.on || cut.skipped) return; cut.skipped = true; cut.wakers.splice(0).forEach(f => f()); }
+// 이슈 #40 1단계: 할매가 깨서 실패가 확정되면 기상 컷 위에 「고쳐서 다시」를 띄워요.
+// 처음 보는 기상 컷은 1초 뒤에, 이미 본 컷(save.wakeSeen)은 첫 화면부터 띄워요. 컷은 그대로 계속 볼 수 있어요.
+const cutFix = { tk: -1, timer: 0, aborted: new Promise(() => {}), abort: null };
+function armCutFix(tk, sceneId) {
+  disarmCutFix();
+  save.wakeSeen ||= [];
+  const seen = save.wakeSeen.includes(sceneId);
+  if (!seen) { save.wakeSeen.push(sceneId); writeSave(); }
+  cutFix.tk = tk;
+  cutFix.aborted = new Promise(r => { cutFix.abort = r; });
+  const show = () => { if (cutFix.tk !== tk || cut.token !== tk) return; const b = $('cut-fix'); b.classList.remove('hidden'); b.focus({ preventScroll: true }); };
+  if (seen) show(); else cutFix.timer = setTimeout(show, 1000);
+}
+function disarmCutFix() {
+  clearTimeout(cutFix.timer); cutFix.tk = -1; cutFix.aborted = new Promise(() => {});
+  const b = $('cut-fix'); b.classList.add('hidden'); if (document.activeElement === b) b.blur();
+}
+function cutFixNow() {
+  if (cutFix.tk === -1 || cutFix.tk !== cut.token || mode !== 'result') return;
+  const abort = cutFix.abort;
+  disarmCutFix();
+  // 이 시도의 컷 타이머·대사·동작이 다시 살아나지 않게 토큰을 올리고 컷을 닫아요.
+  cut.token++; cut.on = false; cut.skipped = true; cut.wakers.splice(0).forEach(f => f()); cut.shot = 'yard'; otsOff();
+  wakeDir.on = false;
+  cutBars(false); document.body.classList.remove('cutting'); $('cut').classList.add('hidden');
+  if (halmae) halmae.model.position.y = 0; // 벌떡 뛰어오르던 높이를 되돌려요
+  tutResult(false);
+  stopPlay(); showDiag();
+  Object.assign(view, viewGoal); updateCamera();
+  abort?.();
+  $('play').focus({ preventScroll: true });
+}
 function cutBars(on, line = '', angry = false, who = '할매') {
   const el = $('cut');
   el.classList.toggle('on', on); el.classList.toggle('angry', angry);
@@ -960,7 +993,7 @@ async function setScene(kind) {
 function updateMarket(dt) {
   if (!market.group.visible) return;
   for (const a of [market.mill, market.stall, ...(market.extra || [])]) a?.update?.(dt);
-  if (millZone?.userData.plate) { const on = stage?.mill && sim && stage.mill.at.some(a => sim.t >= a && sim.t <= a + stage.mill.len); millZone.userData.plate.material.opacity = on ? .3 + .12 * Math.sin(performance.now() / 90) : .14; }
+  if (millZone?.userData.plate) { const on = sim && millStart(stage?.mill, sim.t) != null; millZone.userData.plate.material.opacity = on ? .3 + .12 * Math.sin(performance.now() / 90) : .14; }
 }
 
 // 집 (K-3D-Asset Set 02 할머니집)
@@ -1329,6 +1362,7 @@ function canPlace(pl, ignore) {
 
 // ── 스테이지 시작 ──
 async function loadStage(id) {
+  clearTip();
   clearDiag(); diag = null;
   stopPlay(true);
   for (const it of [...items]) removeItem(it);
@@ -1488,6 +1522,7 @@ function renderHud() {
   renderScore(0);
   $('hint-btn').textContent = '힌트 보기';
   renderDrawer();
+  renderTimeline();
   updateMeters();
   updatePlayButton();
   selectItem(null);
@@ -1536,6 +1571,30 @@ function gaugeInfo(g) {
   if (g >= 30) return ['뒤척임', 'var(--g1)'];
   return ['깊은 잠', 'var(--g0)'];
 }
+// 마커는 판을 열 때 한 번만 만들어요. 재생·되감기 모두 물리 시계(sim.t)를 따라가요.
+const rail = document.createElement('div');
+rail.id = 'event-rail';
+rail.className = 'hidden';
+rail.setAttribute('role', 'img');
+document.querySelector('#hud .meters').appendChild(rail);
+let timeline = [], schedule = '';
+function renderTimeline() {
+  rail.replaceChildren();
+  timeline = stageTimeline(stage);
+  rail.classList.toggle('hidden', !timeline.length);
+  schedule = timeline.map(({ label, at, end }) => `${label} ${at}${end != null ? '–' + end : ''}초`).join(' · ');
+  rail.setAttribute('aria-label', '예정 시각: ' + schedule);
+  for (const event of timeline) {
+    const mark = document.createElement('i');
+    mark.style.left = event.at / stage.limit * 100 + '%';
+    if (event.end != null) {
+      mark.className = 'interval';
+      mark.style.width = (event.end - event.at) / stage.limit * 100 + '%';
+    }
+    event.mark = mark;
+    rail.appendChild(mark);
+  }
+}
 function updateMeters() {
   syncSteps();
   if (mode === 'edit') $('play').classList.toggle('wait', !!stage && nothingPlaced());
@@ -1561,10 +1620,21 @@ function updateMeters() {
   if (stage.boilAt) txt = sim?.doused ? '불 꺼짐!' : t < stage.boilAt ? `주전자 끓기까지 ${(stage.boilAt - t).toFixed(1)}초` : '삐이익!';
   if (stage.goal === 'whisper') { const w = sim?.whispered; txt = w != null ? (sim.result ? '번호 다 들음' : `다시 재우기 ${Math.max(0, w + TUNE.whisperWindow - t).toFixed(1)}초`) : `잠꼬대 ${sim?.whisperShown || 0} / 3`; }
   if (stage.ringAt != null) txt = sim?.offHookAt != null ? '수화기 내림!' : t < stage.ringAt ? `전화벨까지 ${(stage.ringAt - t).toFixed(1)}초` : '따르르릉!';
-  if (stage.mill) { const ring = txt; const M = stage.mill, on = M.at.find(a => t >= a && t <= a + M.len), next = M.at.find(a => a > t); txt = (ring ? ring + ' · ' : '') + (on != null ? `쿵더쿵 중! ${(on + M.len - t).toFixed(1)}초 남음` : next != null ? `쿵더쿵까지 ${(next - t).toFixed(1)}초` : '방앗간 쉬는 중'); ev.classList.toggle('mill-on', on != null); }
-  else ev.classList.remove('mill-on');
+  const on = millStart(stage.mill, t);
+  ev.classList.toggle('mill-on', on != null);
+  if (stage.mill) {
+    const next = stage.mill.at.find(a => a > t);
+    const millText = on != null ? `쿵더쿵 중! ${(on + stage.mill.len - t).toFixed(1)}초 남음`
+      : next != null ? `쿵더쿵까지 ${(next - t).toFixed(1)}초` : '방앗간 쉬는 중';
+    txt = txt ? txt + ' · ' + millText : millText;
+  }
   const hasCooker = items.some(i => i.pl.type === 'cooker');
   if (!txt && hasCooker) txt = t < TUNE.steamDelay ? `밥솥 김까지 ${(TUNE.steamDelay - t).toFixed(1)}초` : '';
+  if (timeline.length) {
+    if (!sim) txt = schedule;
+    rail.style.setProperty('--now', Math.min(100, t / stage.limit * 100) + '%');
+    for (const { kind, mark } of timeline) mark.classList.toggle('hidden', prevented(kind, sim));
+  }
   ev.textContent = txt; ev.classList.toggle('hidden', !txt);
 }
 function updatePlayButton() {
@@ -1681,7 +1751,7 @@ $('throw-power').onclick = () => {
     audio.sfx('fail'); return;
   }
   const wasHeld = heldUp(pl);
-  if (next === 4) { for (const r of ridersOf(selected)) { r.pl.y = 0; if (!freeSpot(r)) removeItem(r); applyPose(r); } } // 들어 올리면 위에 얹힌 건 내려놔요
+  if (next === 4) { pl.y = 0; for (const r of ridersOf(selected)) { r.pl.y = 0; if (!freeSpot(r)) removeItem(r); applyPose(r); } } // 들어 올리면 받침에서 떼고 위에 얹힌 건 내려놔요
   pl.throwPower = next; if (!next) pl.throwAt = 0;
   if (wasHeld && !next) { pl.y = 0; if (!canPlace(pl, selected)) { freeSpot(selected); toast('내려놓을 자리가 없어서 빈자리로 옮겼어요'); } }
   applyPose(selected);
@@ -1756,7 +1826,7 @@ function moveDrag(x, y) {
   drag.base = base;
   applyPose(it);
   for (const r of drag.riders || []) seatRider(it, r);
-  const ok = canPlace(it.pl, it);
+  const ok = canPlace(it.pl, it) && (drag.riders || []).every(r => canPlace(r.pl, r));
   it.ring.visible = true;
   it.ring.children.forEach(m => { m.material = ok ? ghostMat : badMat; });
   drag.ok = ok && !onDrawer;
@@ -1797,7 +1867,7 @@ function endDrag(cancel) {
     return;
   }
   if (overMoves()) {
-    if (d.fromDrawer) { removeItem(it); selectItem(null); } else { Object.assign(it.pl, d.orig); applyPose(it); }
+    if (d.fromDrawer) { removeItem(it); selectItem(null); } else { Object.assign(it.pl, d.orig); applyPose(it); for (const r of d.riders || []) seatRider(it, r); }
     movesToast(); saveLayout(); updateMeters(); return;
   }
   audio.sfx('place'); if (d.base) { kick(d.base, -1.5, 2); toast(`${d.base.def.name} 위에 올렸어요`); }
@@ -1921,7 +1991,7 @@ $('cam-home').onclick = () => resetView();
 addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!$('settings').classList.contains('hidden')) closeSettings(); else if (!cut.on && $('loading').classList.contains('hidden')) openSettings(); e.preventDefault(); return; }
   if (!$('settings').classList.contains('hidden')) return;
-  if (cut.on) { skipCut(); e.preventDefault(); return; }
+  if (cut.on) { if (e.target === $('cut-fix') && (e.key === 'Enter' || e.key === ' ')) return; skipCut(); e.preventDefault(); return; }
   if (e.target.closest?.('input,textarea')) return;
   if (e.code === 'Space' && !$('hud').classList.contains('hidden') && $('result').classList.contains('hidden')) { e.preventDefault(); togglePlay(); }
   if ((e.key === 'r' || e.key === 'R') && selected) rotateSelected(e.shiftKey ? 1 : -1);
@@ -2214,7 +2284,8 @@ function tickWind(dt) {
   const ang = Math.atan2(_w1.x - _w0.x, _w1.y - _w0.y) * 180 / Math.PI;
   const txt = `바람 ${WIND_DIR_NAMES[stage.wind.dir | 0]}으로 ${W.speed.toFixed(1)} m/s`;
   if (txt !== windFx.last) { $('wind-text').textContent = txt; windFx.last = txt; }
-  document.querySelector('#wind-chip .wind-arrow').style.transform = `rotate(${ang.toFixed(0)}deg)`;
+  const deg = Math.round(ang);
+  if (deg !== windFx.lastDeg) { (windFx.arrow ??= document.querySelector('#wind-chip .wind-arrow')).style.transform = `rotate(${deg}deg)`; windFx.lastDeg = deg; }
   $('wind-chip').classList.toggle('gust', W.speed > stage.wind.speed * 1.12);
 }
 
@@ -2261,7 +2332,7 @@ function handleEvent(e) {
     case 'roll': floatText('데굴', it.group.position.x, 1.2, it.group.position.z, '#ea580c'); break;
     case 'sorted': { audio.sfx('cover'); ripple(e.x, e.z, .6, '#22c55e', .7); floatText({ darai: '다라이 쏙!', walker: '장바구니 쏙!', shoe: '신발 자리 착!' }[e.into] || '쏙!', e.x, 1.1, e.z, '#2f6b4f'); break; }
     case 'wrong-sort': { floatText('그기 아이다!', e.x, 1.3, e.z, '#d6342c'); shakeScreen(.2); setTimeout(() => { if (mode === 'play') halmae.say(pick(LINES.wrongSort, sim?.wrong || 0), true); }, 250); break; }
-    case 'mill': { market.mill?.playGag?.(); audio.sfx('mill'); shakeScreen(.12); const z = stage.mill?.zone; if (z) ripple((z.minX + z.maxX) / 2, (z.minZ + z.maxZ) / 2, 1.8, '#e8a33a', 1); floatText('쿵더쿵! 3초 동안 소리 숨김', -1.2, 2.2, -2.2, '#b45309'); break; }
+    case 'mill': { market.mill?.playGag?.(); audio.sfx('mill'); shakeScreen(.12); const z = stage.mill?.zone; if (z) ripple((z.minX + z.maxX) / 2, (z.minZ + z.maxZ) / 2, 1.8, '#e8a33a', 1); floatText(`쿵더쿵! ${stage.mill.len}초 동안 소리 숨김`, -1.2, 2.2, -2.2, '#b45309'); break; }
     case 'masked': { const now = performance.now(); if (now - (handleEvent.lastMask || 0) > 600 && e.x != null) { handleEvent.lastMask = now; floatText('쿵더쿵에 묻힘', e.x, 1.3, e.z, '#b45309'); } break; }
     case 'tiller': it.asset.playGag?.(); audio.sfx('engine', it.group.position); kick(it, 1.5, 6); { const c = it.group.position; floatText('부르릉!', c.x, 1.3, c.z, '#7c2d12'); puff(c.x, .4, c.z, '#6b7280', 12, 1, 1.2); } break;
     case 'putt': audio.sfx('putt', it.group.position); kick(it, .5, 8); puff(it.group.position.x, .6, it.group.position.z, '#9ca3af', 3, .5, .8); break;
@@ -2592,6 +2663,7 @@ function askCode() {
   });
 }
 async function onEnd(e) {
+  let earlyDiag = null;
   if (stage.goal === 'whisper' && e.ok) { const right = await askCode(); if (!right) e = { ...e, ok: false, reason: 'wrongCode' }; else audio.sfx('clear'); }
   const result = { ok: e.ok, reason: e.reason };
   const stats = sim.stats();
@@ -2616,13 +2688,19 @@ async function onEnd(e) {
     const tk = ++cut.token; cut.on = true; cut.skipped = false; cut.wakers = [];
     document.body.classList.add('cutting'); $('cut').classList.remove('hidden'); cutBars(true, '', true);
     setPip(false);
+    // 이슈 #40 1단계: 실패가 확정되면 컷 도중에도 「고쳐서 다시」를 눌러 바로 편집으로 돌아가요.
+    // 진단·실패 횟수는 지금 한 번만 계산해요(컷을 끊어도 한 번만 세요).
+    if (!(stage.goal === 'wake' && e.ok)) { earlyDiag = diagnose(false, e); armCutFix(tk, scene.id); }
     if (scene.pre) { faceShot(1.3, 1.0); await playBeats(scene.pre, () => tk === cut.token, true); }
+    if (tk !== cut.token) return;
     faceShot(1.05, .8); shakeScreen(.9); audio.sfx('cutin');
     const gag = halmae.playGag(line); startWakeMoves(scene, after);
     if (player) { player.stopHands(); placeBoyOts(); } // 할매가 일어나며 소년 쪽으로 돌아봐요
     setTimeout(() => { if (tk !== cut.token) return; if (player) { otsOn('halmae'); player.pose(stage.goal === 'wake' && e.ok ? 'cheer' : 'flinch'); } else { cut.shot = 'yard'; focusHalmae(1.9); } cutBars(true, line, !(stage.goal === 'wake' && e.ok)); audio.sfx('drum'); }, 1100);
-    await Promise.all([gag, wait(4100 + (scene.hold || 0))]);
-    if (tk === cut.token) { cut.on = false; cut.shot = 'yard'; otsOff(); cutBars(false); document.body.classList.remove('cutting'); setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400); }
+    await Promise.race([Promise.all([gag, wait(4100 + (scene.hold || 0))]), cutFix.aborted]);
+    if (tk !== cut.token) return; // 컷 도중 「고쳐서 다시」를 눌렀어요. 이 시도의 결과창은 띄우지 않아요.
+    disarmCutFix();
+    { cut.on = false; cut.shot = 'yard'; otsOff(); cutBars(false); document.body.classList.remove('cutting'); setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400); }
     if (stage.goal === 'wake' && e.ok) { halmae.expr('smug', .3); setTimeout(() => halmae.expr('pleased', .3), 1400); }
     msg = stage.goal === 'wake' ? (e.ok ? '할매가 저녁 드시러 일어나셨어요!' : '할매는 깼지만 뻥튀기가 안 터졌어요.\n뻥튀기를 터뜨려서 깨워야 해요.') : lastWakeLine.replace(/\n/g, ' ');
   } else if (e.ok) {
@@ -2636,7 +2714,7 @@ async function onEnd(e) {
       document.body.classList.add('cutting'); $('cut').classList.remove('hidden');
       otsOn(); player.pose('peek', true); cutBars(true, msg, false);
       setTimeout(() => { if (tk === cut.token) player.pose('cheer'); }, 700);
-      await wait(2100);
+      await cutWait(2100);
       if (tk === cut.token) { cut.on = false; cut.shot = 'yard'; otsOff(); cutBars(false); document.body.classList.remove('cutting'); setTimeout(() => { if (!cut.on) $('cut').classList.add('hidden'); }, 400); }
     } else { halmae.say(msg, false); await wait(1600); }
   } else {
@@ -2658,7 +2736,7 @@ async function onEnd(e) {
   }[e.reason];
   if (reasonText) msg = reasonText;
   if (msg === quote) msg = '';
-  msg = [msg, diagnose(result.ok, e)].filter(Boolean).join('\n');
+  msg = [msg, earlyDiag ?? diagnose(result.ok, e)].filter(Boolean).join('\n');
   tutResult(result.ok);
   showResult(result.ok, stars, msg, signature, stats, quote, e);
 }
@@ -2731,7 +2809,7 @@ const STAGE_LOOK = {
 };
 let selChapter = null;
 function showSelect() {
-  mode = 'idle';
+  mode = 'idle'; setWind(null);
   $('hud').classList.add('hidden'); $('title').classList.add('hidden'); $('result').classList.add('hidden');
   const list = $('stage-list'); list.innerHTML = '';
   let total = 0;
@@ -2817,7 +2895,8 @@ document.querySelectorAll('.halmae-card').forEach(b => b.onclick = () => {
   document.querySelectorAll('.halmae-card').forEach(c => c.setAttribute('aria-checked', c === b));
   previewHalmae(titlePick);
 });
-$('cut').addEventListener('pointerdown', e => { e.preventDefault(); skipCut(); });
+$('cut').addEventListener('pointerdown', e => { if (e.target.closest('#cut-fix')) return; e.preventDefault(); skipCut(); });
+$('cut-fix').onclick = e => { e.stopPropagation(); audio.sfx('click'); cutFixNow(); };
 $('start').onclick = () => { audio.unlockAudio(); audio.sfx('start'); chooseHalmae(titlePick); };
 $('title-mute').onclick = () => { audio.unlockAudio(); audio.setMuted(!audio.isMuted()); syncMute(); };
 $('change-halmae').onclick = () => { $('select').classList.add('hidden'); showTitle(); };
@@ -3173,7 +3252,7 @@ function tutResult(ok) {
   if (!tut.on) return;
   tutStop(); save.tutDone = true; writeSave(); tut.justDone = ok;
 }
-$('coach-skip').onclick = () => { if (tipOn) { tipTick.done?.(); return; } audio.sfx('click'); save.tutDone = true; writeSave(); tutStop(); if (stage) { briefForce = true; syncBrief(); } };
+$('coach-skip').onclick = () => { if (activeTip) { activeTip.done(); return; } audio.sfx('click'); save.tutDone = true; writeSave(); tutStop(); if (stage) { briefForce = true; syncBrief(); } };
 $('tut-again').onclick = () => { save.tutDone = false; writeSave(); toast('1판에 들어가면 따라 하기가 다시 나와요', 2200); };
 // ── 16차: 실패했을 때 돕기 ──
 // C1 목표 물건이 멈춘 자리와 남은 거리, C3 할매를 깨운 소품, C2 같은 판 실패 횟수에 따라 힌트를 키워요.
@@ -3194,6 +3273,17 @@ function diagnose(ok, e) {
         lines.push(`가장 시끄러웠던 소품: ${PROPS[top.type].name}(소음 ${Math.round(top.sum)})`);
         const it = (typeof top.id === 'number' && items[top.id]?.pl.type === top.type ? items[top.id] : null) || items.find(i => i.pl.type === top.type); // 시뮬레이션 id = 배치 순서
         if (it) diag = { x: it.pl.x, z: it.pl.z, text: '시끄러운 곳', color: '#dc2626' };
+      }
+    }
+  } else if (stage.goal === 'gam') {
+    if (sim?.gamHit == null) {
+      lines.push(stage.wind ? '홍시를 아직 못 맞혔어요. 바람을 감안해 널뛰기 널을 옮겨 보세요.' : '홍시를 아직 못 맞혔어요. 널뛰기 널을 홍시 쪽으로 맞추고 무거운 물건을 떨어뜨려 보세요.');
+    } else {
+      const g = items.find(i => i.pl.type === 'gam' && i.pl.tag === 'goal');
+      if (g && stage.basket) {
+        const p = g.group.position, d = Math.hypot(p.x - stage.basket.x, p.z - stage.basket.z);
+        lines.push(`홍시가 소쿠리까지 ${d.toFixed(1)} m 빗나갔어요.`);
+        diag = { x: p.x, z: p.z, text: '여기서 멈춤', color: '#ea580c' };
       }
     }
   } else if (['basket', 'stone', 'sabotage'].includes(stage.goal)) {
@@ -3232,18 +3322,30 @@ async function tutGhostAt(t) {
   applyPose(g); g.ring.visible = true; tut.ghost = g; tut.ghostFor = -2;
 }
 // 16차 A2: 2·3판처럼 새 장치가 처음 나오는 판에서는, 그 장치 단추가 보일 때 한 번만 짧게 알려 줘요.
-let tipOn = false;
+let activeTip = null;
+function clearTip() {
+  if (!activeTip) return;
+  activeTip.target.classList.remove('tut-focus');
+  activeTip.target.removeEventListener('pointerdown', activeTip.done);
+  activeTip = null;
+  $('coach').classList.add('hidden');
+  $('coach-skip').textContent = '따라 하기 건너뛰기';
+}
 function tipTick() {
   const t = stage?.tip, el = $('coach');
   const seen = !t || (save.tipSeen ||= []).includes(stage.id);
-  const tg = !seen && document.querySelector(t.target);
+  const tg = seen ? null : document.querySelector(t.target);
   const vis = tg && tg.offsetParent && !tg.classList.contains('hidden') && mode === 'edit' && !cut.on && $('select').classList.contains('hidden');
-  if (!vis) { if (tipOn) { el.classList.add('hidden'); tipOn = false; tg?.classList.remove('tut-focus'); } return; }
-  if (!tipOn) {
-    tipOn = true; $('coach-step').textContent = '새 장치'; $('coach-text').textContent = t.text; $('coach-skip').textContent = '알겠어요';
+  // 안내가 떠 있는 중에 판을 바꾸거나 재생하면, 이전 단추의 강조와 이벤트를 함께 거둬요.
+  if (activeTip && (!vis || activeTip.target !== tg)) clearTip();
+  if (!vis) return;
+  if (!activeTip) {
+    const id = stage.id;
+    const done = () => { save.tipSeen.push(id); writeSave(); clearTip(); };
+    activeTip = { target: tg, done };
+    $('coach-step').textContent = '새 장치'; $('coach-text').textContent = t.text; $('coach-skip').textContent = '알겠어요';
     el.classList.remove('hidden'); tg.classList.add('tut-focus');
-    const done = () => { save.tipSeen.push(stage.id); writeSave(); tg.classList.remove('tut-focus'); el.classList.add('hidden'); tipOn = false; $('coach-skip').textContent = '따라 하기 건너뛰기'; tg.removeEventListener('pointerdown', done); };
-    tg.addEventListener('pointerdown', done, { once: true }); tipTick.done = done;
+    tg.addEventListener('pointerdown', done, { once: true });
   }
   const r = tg.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
   el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';

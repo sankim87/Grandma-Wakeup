@@ -36,9 +36,10 @@ export async function createPlayer(scene, base, { puff } = {}) {
   function show(on, fx = true) {
     if (on === root.visible && !pop) return;
     if (fx && puff) puff(root.position.x, .1, root.position.z, '#e7dcc4', 10, .9, .6);
-    if (on) { root.visible = true; pop = .18; popDir = 1; root.scale.setScalar(.2); }
+    if (on && fx) { root.visible = true; pop = .18; popDir = 1; root.scale.setScalar(.2); }
+    else if (on) { root.visible = true; pop = 0; popDir = 0; root.scale.setScalar(1); }
     else if (fx) { pop = .14; popDir = -1; }
-    else { root.visible = false; pop = 0; root.scale.setScalar(1); }
+    else { root.visible = false; pop = 0; popDir = 0; root.scale.setScalar(1); }
   }
   // ── 손 쓰는 순간 감독: 재생 시각(sim.t)을 따라가요 ──
   let acts = [], ai = 0;
@@ -93,7 +94,8 @@ export async function createPlayer(scene, base, { puff } = {}) {
 // 소년은 화면 왼쪽 앞에 등이 보이게, 목표(할매)는 오른쪽 안쪽에 비스듬히 보여요.
 const _b = new THREE.Vector3(), _r = new THREE.Vector3(), _l = new THREE.Vector3();
 export function otsAim(cam, boyPos, target, { back = 1.7, side = .62, lift = .42, mix = .7, drift = 0, aspect = 16 / 9 } = {}) {
-  _b.set(boyPos.x - target.x, 0, boyPos.z - target.z).normalize(); // 목표 → 소년 쪽(소년 등 뒤)
+  _b.set(boyPos.x - target.x, 0, boyPos.z - target.z);
+  if (_b.lengthSq() < 1e-6) _b.set(0, 0, 1); else _b.normalize(); // 목표 → 소년 쪽(소년 등 뒤)
   _r.set(_b.z, 0, -_b.x); // 소년이 보는 쪽 기준 오른쪽
   const shoulder = BOY_HEIGHT * .82;
   cam.position.set(boyPos.x, shoulder + lift, boyPos.z).addScaledVector(_b, back - drift).addScaledVector(_r, side);
