@@ -3,6 +3,7 @@
 import RAPIER from '../vendor/rapier/rapier.mjs';
 import { PROPS, DIRS, TUNE, MATERIALS, PROP_MATERIAL, BUILDINGS, PRICES } from './defs.js';
 import { YARD, PYEONGSANG, HALMAE_HEAD, STONE, EAVE } from './stages.js';
+import { millStart } from './timeline.js';
 
 export const DT = 1 / 60;
 let ready = null;
@@ -334,7 +335,7 @@ export function createSim(stage, placements) {
   }
   // 10판: 방앗간이 쿵더쿵 찧는 동안(창)에는 다른 소리가 할매에게 안 들려요
   const MILL = stage.mill || null;
-  function masked() { return !!MILL && MILL.at.some(a => S.t + 1e-9 >= a && S.t <= a + MILL.len + 1e-9); }
+  function masked() { return millStart(MILL, S.t) != null; }
   function noise(src, amount, x, z, flat = false) { // flat = 거리와 돌담에 상관없이 그대로 들려요(주전자처럼 날카로운 소리)
     if (S.result) return;
     if (masked()) { if (amount > 0) { S.maskedSum += amount; emit({ kind: 'masked', type: src?.type, id: src?.id, amount, x, z }); } return; }

@@ -13,6 +13,7 @@ import { ICONS, UI, FACES_SVG, stageArt } from './icons.js';
 import { createAmbient } from './ambient.js';
 import * as SC from './scenery.js';
 import { paintTree, setPaint } from './paint.js';
+import { stageTimeline, millStart, prevented } from './timeline.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -951,7 +952,7 @@ async function setScene(kind) {
 function updateMarket(dt) {
   if (!market.group.visible) return;
   for (const a of [market.mill, market.stall, ...(market.extra || [])]) a?.update?.(dt);
-  if (millZone?.userData.plate) { const on = stage?.mill && sim && stage.mill.at.some(a => sim.t >= a && sim.t <= a + stage.mill.len); millZone.userData.plate.material.opacity = on ? .3 + .12 * Math.sin(performance.now() / 90) : .14; }
+  if (millZone?.userData.plate) { const on = sim && millStart(stage?.mill, sim.t) != null; millZone.userData.plate.material.opacity = on ? .3 + .12 * Math.sin(performance.now() / 90) : .14; }
 }
 
 // 집 (K-3D-Asset Set 02 할머니집)
@@ -1256,6 +1257,7 @@ function canPlace(pl, ignore) {
 
 // ── 스테이지 시작 ──
 async function loadStage(id) {
+  clearTip();
   clearDiag(); diag = null;
   stopPlay(true);
   for (const it of [...items]) removeItem(it);
@@ -1414,6 +1416,7 @@ function renderHud() {
   renderScore(0);
   $('hint-btn').textContent = '힌트 보기';
   renderDrawer();
+  renderTimeline();
   updateMeters();
   updatePlayButton();
   selectItem(null);
@@ -1462,6 +1465,30 @@ function gaugeInfo(g) {
   if (g >= 30) return ['뒤척임', 'var(--g1)'];
   return ['깊은 잠', 'var(--g0)'];
 }
+// 마커는 판을 열 때 한 번만 만들어요. 재생·되감기 모두 물리 시계(sim.t)를 따라가요.
+const rail = document.createElement('div');
+rail.id = 'event-rail';
+rail.className = 'hidden';
+rail.setAttribute('role', 'img');
+document.querySelector('#hud .meters').appendChild(rail);
+let timeline = [], schedule = '';
+function renderTimeline() {
+  rail.replaceChildren();
+  timeline = stageTimeline(stage);
+  rail.classList.toggle('hidden', !timeline.length);
+  schedule = timeline.map(({ label, at, end }) => `${label} ${at}${end != null ? '–' + end : ''}초`).join(' · ');
+  rail.setAttribute('aria-label', '예정 시각: ' + schedule);
+  for (const event of timeline) {
+    const mark = document.createElement('i');
+    mark.style.left = event.at / stage.limit * 100 + '%';
+    if (event.end != null) {
+      mark.className = 'interval';
+      mark.style.width = (event.end - event.at) / stage.limit * 100 + '%';
+    }
+    event.mark = mark;
+    rail.appendChild(mark);
+  }
+}
 function updateMeters() {
   syncSteps();
   if (mode === 'edit') $('play').classList.toggle('wait', !!stage && nothingPlaced());
@@ -1487,10 +1514,21 @@ function updateMeters() {
   if (stage.boilAt) txt = sim?.doused ? '불 꺼짐!' : t < stage.boilAt ? `주전자 끓기까지 ${(stage.boilAt - t).toFixed(1)}초` : '삐이익!';
   if (stage.goal === 'whisper') { const w = sim?.whispered; txt = w != null ? (sim.result ? '번호 다 들음' : `다시 재우기 ${Math.max(0, w + TUNE.whisperWindow - t).toFixed(1)}초`) : `잠꼬대 ${sim?.whisperShown || 0} / 3`; }
   if (stage.ringAt != null) txt = sim?.offHookAt != null ? '수화기 내림!' : t < stage.ringAt ? `전화벨까지 ${(stage.ringAt - t).toFixed(1)}초` : '따르르릉!';
-  if (stage.mill) { const ring = txt; const M = stage.mill, on = M.at.find(a => t >= a && t <= a + M.len), next = M.at.find(a => a > t); txt = (ring ? ring + ' · ' : '') + (on != null ? `쿵더쿵 중! ${(on + M.len - t).toFixed(1)}초 남음` : next != null ? `쿵더쿵까지 ${(next - t).toFixed(1)}초` : '방앗간 쉬는 중'); ev.classList.toggle('mill-on', on != null); }
-  else ev.classList.remove('mill-on');
+  const on = millStart(stage.mill, t);
+  ev.classList.toggle('mill-on', on != null);
+  if (stage.mill) {
+    const next = stage.mill.at.find(a => a > t);
+    const millText = on != null ? `쿵더쿵 중! ${(on + stage.mill.len - t).toFixed(1)}초 남음`
+      : next != null ? `쿵더쿵까지 ${(next - t).toFixed(1)}초` : '방앗간 쉬는 중';
+    txt = txt ? txt + ' · ' + millText : millText;
+  }
   const hasCooker = items.some(i => i.pl.type === 'cooker');
   if (!txt && hasCooker) txt = t < TUNE.steamDelay ? `밥솥 김까지 ${(TUNE.steamDelay - t).toFixed(1)}초` : '';
+  if (timeline.length) {
+    if (!sim) txt = schedule;
+    rail.style.setProperty('--now', Math.min(100, t / stage.limit * 100) + '%');
+    for (const { kind, mark } of timeline) mark.classList.toggle('hidden', prevented(kind, sim));
+  }
   ev.textContent = txt; ev.classList.toggle('hidden', !txt);
 }
 function updatePlayButton() {
@@ -2124,7 +2162,7 @@ function handleEvent(e) {
     case 'roll': floatText('데굴', it.group.position.x, 1.2, it.group.position.z, '#ea580c'); break;
     case 'sorted': { audio.sfx('cover'); ripple(e.x, e.z, .6, '#22c55e', .7); floatText({ darai: '다라이 쏙!', walker: '장바구니 쏙!', shoe: '신발 자리 착!' }[e.into] || '쏙!', e.x, 1.1, e.z, '#2f6b4f'); break; }
     case 'wrong-sort': { floatText('그기 아이다!', e.x, 1.3, e.z, '#d6342c'); shakeScreen(.2); setTimeout(() => { if (mode === 'play') halmae.say(pick(LINES.wrongSort, sim?.wrong || 0), true); }, 250); break; }
-    case 'mill': { market.mill?.playGag?.(); audio.sfx('mill'); shakeScreen(.12); const z = stage.mill?.zone; if (z) ripple((z.minX + z.maxX) / 2, (z.minZ + z.maxZ) / 2, 1.8, '#e8a33a', 1); floatText('쿵더쿵! 3초 동안 소리 숨김', -1.2, 2.2, -2.2, '#b45309'); break; }
+    case 'mill': { market.mill?.playGag?.(); audio.sfx('mill'); shakeScreen(.12); const z = stage.mill?.zone; if (z) ripple((z.minX + z.maxX) / 2, (z.minZ + z.maxZ) / 2, 1.8, '#e8a33a', 1); floatText(`쿵더쿵! ${stage.mill.len}초 동안 소리 숨김`, -1.2, 2.2, -2.2, '#b45309'); break; }
     case 'masked': { const now = performance.now(); if (now - (handleEvent.lastMask || 0) > 600 && e.x != null) { handleEvent.lastMask = now; floatText('쿵더쿵에 묻힘', e.x, 1.3, e.z, '#b45309'); } break; }
     case 'tiller': it.asset.playGag?.(); audio.sfx('engine', it.group.position); kick(it, 1.5, 6); { const c = it.group.position; floatText('부르릉!', c.x, 1.3, c.z, '#7c2d12'); puff(c.x, .4, c.z, '#6b7280', 12, 1, 1.2); } break;
     case 'putt': audio.sfx('putt', it.group.position); kick(it, .5, 8); puff(it.group.position.x, .6, it.group.position.z, '#9ca3af', 3, .5, .8); break;
@@ -3012,7 +3050,7 @@ function tutResult(ok) {
   if (!tut.on) return;
   tutStop(); save.tutDone = true; writeSave(); tut.justDone = ok;
 }
-$('coach-skip').onclick = () => { if (tipOn) { tipTick.done?.(); return; } audio.sfx('click'); save.tutDone = true; writeSave(); tutStop(); if (stage) { briefForce = true; syncBrief(); } };
+$('coach-skip').onclick = () => { if (activeTip) { activeTip.done(); return; } audio.sfx('click'); save.tutDone = true; writeSave(); tutStop(); if (stage) { briefForce = true; syncBrief(); } };
 $('tut-again').onclick = () => { save.tutDone = false; writeSave(); toast('1판에 들어가면 따라 하기가 다시 나와요', 2200); };
 // ── 16차: 실패했을 때 돕기 ──
 // C1 목표 물건이 멈춘 자리와 남은 거리, C3 할매를 깨운 소품, C2 같은 판 실패 횟수에 따라 힌트를 키워요.
@@ -3071,18 +3109,30 @@ async function tutGhostAt(t) {
   applyPose(g); g.ring.visible = true; tut.ghost = g; tut.ghostFor = -2;
 }
 // 16차 A2: 2·3판처럼 새 장치가 처음 나오는 판에서는, 그 장치 단추가 보일 때 한 번만 짧게 알려 줘요.
-let tipOn = false;
+let activeTip = null;
+function clearTip() {
+  if (!activeTip) return;
+  activeTip.target.classList.remove('tut-focus');
+  activeTip.target.removeEventListener('pointerdown', activeTip.done);
+  activeTip = null;
+  $('coach').classList.add('hidden');
+  $('coach-skip').textContent = '따라 하기 건너뛰기';
+}
 function tipTick() {
   const t = stage?.tip, el = $('coach');
   const seen = !t || (save.tipSeen ||= []).includes(stage.id);
-  const tg = !seen && document.querySelector(t.target);
+  const tg = seen ? null : document.querySelector(t.target);
   const vis = tg && tg.offsetParent && !tg.classList.contains('hidden') && mode === 'edit' && !cut.on && $('select').classList.contains('hidden');
-  if (!vis) { if (tipOn) { el.classList.add('hidden'); tipOn = false; tg?.classList.remove('tut-focus'); } return; }
-  if (!tipOn) {
-    tipOn = true; $('coach-step').textContent = '새 장치'; $('coach-text').textContent = t.text; $('coach-skip').textContent = '알겠어요';
+  // 안내가 떠 있는 중에 판을 바꾸거나 재생하면, 이전 단추의 강조와 이벤트를 함께 거둬요.
+  if (activeTip && (!vis || activeTip.target !== tg)) clearTip();
+  if (!vis) return;
+  if (!activeTip) {
+    const id = stage.id;
+    const done = () => { save.tipSeen.push(id); writeSave(); clearTip(); };
+    activeTip = { target: tg, done };
+    $('coach-step').textContent = '새 장치'; $('coach-text').textContent = t.text; $('coach-skip').textContent = '알겠어요';
     el.classList.remove('hidden'); tg.classList.add('tut-focus');
-    const done = () => { save.tipSeen.push(stage.id); writeSave(); tg.classList.remove('tut-focus'); el.classList.add('hidden'); tipOn = false; $('coach-skip').textContent = '따라 하기 건너뛰기'; tg.removeEventListener('pointerdown', done); };
-    tg.addEventListener('pointerdown', done, { once: true }); tipTick.done = done;
+    tg.addEventListener('pointerdown', done, { once: true });
   }
   const r = tg.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
   el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
